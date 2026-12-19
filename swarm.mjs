@@ -1,0 +1,40 @@
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { readFile, stat } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const execute = promisify(execFile);
+const bridge = fileURLToPath(new URL('./swarm_bridge.py', import.meta.url));
+export class SwarmClient {
+  constructor(stateDir) { this.stateDir = stateDir; }
+  async configuration() {
+    let directory, python;
+    try {
+      directory = (await readFile(path.join(this.stateDir, 'swarm-path.txt'), 'utf8')).trim();
+      python = (await readFile(path.join(this.stateDir, 'swarm-python.txt'), 'utf8')).trim();
+    } catch { throw new Error('Swarmholler henüz kurulmadı. Bilgisayarda setup-swarm.ps1 çalıştırılmalı.'); }
+    try { await stat(path.join(directory, 'swarmholler.db')); }
+    catch { throw new Error('Swarmholler kataloğu hazırlanıyor. Hazır olduğunda bu bölümde sonuçlar görünecek.'); }
+    return { directory, python };
+  }
+  async call(operation, args) {
+    const { directory, python } = await this.configuration();
+    const input = Buffer.from(JSON.stringify(args)).toString('base64url');
+    let stdout;
+    try {
+      ({ stdout } = await execute(python, [bridge, directory, operation, input], {
+        timeout: 25_000, maxBuffer: 2 * 1024 * 1024, windowsHide: true,
+        encoding: 'utf8', env: { ...process.env, PYTHONIOENCODING: 'utf-8' }
+      }));
+    } catch (error) {
+      if (error.killed) throw new Error('Swarmholler araması zaman aşımına uğradı. Daha belirgin bir başlık dene.');
+      throw new Error('Swarmholler kataloğu okunamadı. Bilgisayardaki kurulumu kontrol et.');
+    }
+    const result = JSON.parse(stdout);
+    if (result.error) throw new Error(result.error);
+    return result;
+  }
+  search(args) { return this.call('search', args); }
+  getBook(id) { return this.call('book', { id }); }
+}

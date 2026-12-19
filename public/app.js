@@ -13,7 +13,8 @@ function normalizedServer(value) {
   return url.origin;
 }
 const apiURL = route => new URL('/api/' + route, serverURL).toString();
-let connected = false, currentPage = 1, lastSearch, lastTotal = 1;
+let connected = false, lastSearch, searchGeneration = 0;
+const sourceLabels = { zlib: 'Z-Library’de bulunanlar', swarm: 'Swarmholler’da bulunanlar' };
 let selectedBook, generation = 0;
 const pendingPhone = new Set();
 const text = value => Array.isArray(value) ? value.join(', ') : String(value ?? '');
@@ -84,38 +85,66 @@ function card(book) {
   }
   content.append(meta); button.append(content); button.onclick = () => showBook(book); return button;
 }
-async function search(page = 1) {
-  if (!connected) return pair();
-  $('#search-button').disabled = true; $('#search-status').textContent = 'Kitaplar aranıyor…';
+function sourceSection(source) {
+  const section = el('section', 'source-section'); section.id = 'source-' + source;
+  const heading = el('div', 'source-heading'); heading.append(el('h3', '', sourceLabels[source]));
+  const count = el('span', 'source-count'); count.id = 'source-count-' + source; heading.append(count);
+  const status = el('p', 'source-status', 'Aranıyor…'); status.id = 'source-status-' + source;
+  status.setAttribute('role', 'status');
+  const list = el('div'); list.id = 'source-list-' + source;
+  const pages = el('div', 'pagination'); pages.id = 'source-pages-' + source; pages.hidden = true;
+  section.append(heading, status, list, pages);
+  return section;
+}
+async function searchSource(source, page, requestGeneration) {
+  const status = $('#source-status-' + source), list = $('#source-list-' + source), pages = $('#source-pages-' + source);
+  status.textContent = 'Aranıyor…'; pages.hidden = true;
   try {
-    const input = page === 1 ? { query: $('#query').value.trim(), language: $('#language').value,
-      format: $('#format').value, from_year: $('#from-year').value, to_year: $('#to-year').value } : lastSearch;
-    const result = await api('search', { ...input, page });
-    lastSearch = input; currentPage = page; lastTotal = result.total_pages || 1;
+    const result = await api(source === 'swarm' ? 'search/swarm' : 'search', { ...lastSearch, page });
+    if (requestGeneration !== searchGeneration) return;
+    const books = result.books || []; list.replaceChildren();
+    for (const book of books) list.append(card({ ...book, source }));
+    $('#source-count-' + source).textContent = books.length ? `${books.length} sonuç` : '';
+    status.textContent = books.length ? (source === 'swarm' ? 'Bilgisayardaki çevrimdışı katalog · sonuçlar indirilebilirlik garantisi vermez.' : '') : 'Bu kaynakta eşleşme bulunamadı.';
+    const hasMore = source === 'swarm' ? result.has_more : page < (result.total_pages || 1);
+    pages.replaceChildren();
+    if (page > 1 || hasMore) {
+      const previous = el('button', 'secondary', 'Önceki'); previous.type = 'button'; previous.disabled = page <= 1;
+      previous.onclick = () => searchSource(source, page - 1, requestGeneration);
+      const next = el('button', 'secondary', 'Sonraki'); next.type = 'button'; next.disabled = !hasMore;
+      next.onclick = () => searchSource(source, page + 1, requestGeneration);
+      pages.append(previous, el('span', '', `Sayfa ${page}`), next); pages.hidden = false;
+    }
+  } catch (error) {
+    if (requestGeneration !== searchGeneration) return;
+    list.replaceChildren(); status.textContent = error.message;
+    $('#source-count-' + source).textContent = 'Ulaşılamıyor';
+  }
+}
+async function search() {
+  if (!connected) return pair();
+  const requestGeneration = ++searchGeneration;
+  $('#search-button').disabled = true; $('#search-status').textContent = '';
+  try {
+    lastSearch = { query: $('#query').value.trim(), language: $('#language').value,
+      format: $('#format').value, from_year: $('#from-year').value, to_year: $('#to-year').value };
     $('#results').replaceChildren();
-    const books = result.books || [];
-    for (const book of books) $('#results').append(card(book));
-    $('#results-title').textContent = books.length ? 'Aradığın kitaplar' : 'Sonuç bulunamadı';
-    $('#result-count').textContent = books.length ? `${books.length} sonuç` : '';
-    if (!books.length) $('#results').append(el('p', 'intro', 'Kitap adını kısaltmayı veya dil ve biçim filtrelerini kaldırmayı dene.'));
-    $('#pagination').hidden = !books.length || lastTotal <= 1;
-    $('#page-label').textContent = `Sayfa ${currentPage}`;
-    $('#previous').disabled = currentPage <= 1; $('#next').disabled = currentPage >= lastTotal;
-    $('#search-status').textContent = '';
+    $('#results-title').textContent = 'Kaynaklara göre sonuçlar';
+    $('#result-count').textContent = '2 kaynak';
+    for (const source of ['zlib', 'swarm']) $('#results').append(sourceSection(source));
+    await Promise.allSettled(['zlib', 'swarm'].map(source => searchSource(source, 1, requestGeneration)));
   } catch (error) { $('#search-status').textContent = error.message; }
   finally { $('#search-button').disabled = false; }
 }
 $('#search-form').onsubmit = event => { event.preventDefault(); search(); };
-$('#previous').onclick = () => search(currentPage - 1);
-$('#next').onclick = () => search(currentPage + 1);
 $('#book-close').onclick = () => { generation++; $('#book-dialog').close(); };
 $('#book-dialog').addEventListener('cancel', () => generation++);
 function renderBook(book) {
   const detail = $('#book-detail'); detail.replaceChildren();
-  detail.append(el('p', 'eyebrow', book.extension?.toUpperCase() || 'KİTAP'),
+  detail.append(el('p', 'eyebrow', (book.source === 'swarm' ? 'SWARMHOLLER' : 'Z-LIBRARY') + (book.extension ? ' · ' + book.extension.toUpperCase() : '')),
     el('h2', '', book.name || book.title || 'Kitap'), el('p', '', text(book.authors) || 'Yazar bilinmiyor'));
   const metadata = el('dl', 'detail-meta');
-  for (const [label, value] of [['Dil', book.language], ['Yıl', book.year], ['Boyut', book.size], ['Yayınevi', book.publisher], ['ISBN', book.isbn], ['Puan', book.rating]]) {
+  for (const [label, value] of [['Dil', book.language], ['Yıl', book.year], ['Boyut', book.size], ['Yayınevi', book.publisher], ['ISBN', book.isbn], ['Puan', book.rating], ['Katalog', book.catalog]]) {
     if (value) { const row = el('div'); row.append(el('dt', '', label), el('dd', '', value)); metadata.append(row); }
   }
   detail.append(metadata);
@@ -124,9 +153,11 @@ function renderBook(book) {
     const parsed = new DOMParser().parseFromString(text(book.description), 'text/html');
     detail.append(el('p', 'description', parsed.body.textContent));
   }
-  const button = el('button', 'primary download-button', 'Telefona ve bilgisayara indir');
-  button.type = 'button'; button.onclick = () => download(book, button);
-  detail.append(button, el('p', 'download-note', 'Önce masaüstü / ebook klasörüne kaydedilir. Sonra telefon indirmesi başlar; Safari’nin indirme onayını kabul et.'));
+  const isSwarm = book.source === 'swarm';
+  const button = el('button', 'primary download-button', isSwarm ? 'Bu başlığı Z-Library’de ara' : 'Telefona ve bilgisayara indir');
+  button.type = 'button';
+  button.onclick = isSwarm ? () => { generation++; $('#book-dialog').close(); $('#query').value = book.name || book.title || ''; search(); } : () => download(book, button);
+  detail.append(button, el('p', 'download-note', isSwarm ? 'Bu kayıt Swarmholler’ın yerel kataloğundan. Bu kaynak için indirme henüz bağlı değil; aynı başlığı Z-Library’de de arayabilirsin.' : 'Önce masaüstü / ebook klasörüne kaydedilir. Sonra telefon indirmesi başlar; Safari’nin indirme onayını kabul et.'));
   const status = el('div', 'message'); status.id = 'download-status'; status.setAttribute('role', 'status'); detail.append(status);
 }
 async function showBook(book) {

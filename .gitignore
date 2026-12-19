@@ -2,3 +2,11 @@ node_modules/
 *.log
 .env
 runtime/
+__pycache__/
+*.pyc
+*.db
+*.parquet
+*.part
+.venv/
+pairing-key.txt
+phone.html

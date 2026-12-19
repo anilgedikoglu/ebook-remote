@@ -6,6 +6,7 @@ import os from 'node:os';
 import { randomBytes, timingSafeEqual, createHmac } from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { ZlibClient } from './mcp.mjs';
+import { SwarmClient } from './swarm.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 export const validBookId = id => typeof id === 'string' && /^\d+:[a-zA-Z0-9_-]{1,128}$/.test(id);
@@ -54,7 +55,7 @@ export function searchArgs(input) {
   return args;
 }
 
-export async function createApp({ client, directory, stateDir, token, publicURL = '', frontendURL = '' }) {
+export async function createApp({ client, swarm, directory, stateDir, token, publicURL = '', frontendURL = '' }) {
   await mkdir(directory, { recursive: true });
   await mkdir(stateDir, { recursive: true });
   const canonicalDirectory = await realpath(directory);
@@ -152,8 +153,18 @@ export async function createApp({ client, directory, stateDir, token, publicURL 
           try { args = searchArgs(await body(request)); } catch (error) { return json(response, 400, { error: error.message }); }
           return json(response, 200, await client.call('search_books', args));
         }
+        if (url.pathname === '/api/search/swarm' && request.method === 'POST') {
+          let args;
+          try { args = searchArgs(await body(request)); } catch (error) { return json(response, 400, { error: error.message }); }
+          if (!swarm) return json(response, 503, { error: 'Swarmholler henüz kurulmadı.' });
+          return json(response, 200, await swarm.search(args));
+        }
         if (url.pathname === '/api/book' && request.method === 'POST') {
           const input = await body(request);
+          if (typeof input.id === 'string' && /^swarm:[1-9]\d{0,12}$/.test(input.id)) {
+            if (!swarm) return json(response, 503, { error: 'Swarmholler henüz kurulmadı.' });
+            return json(response, 200, await swarm.getBook(input.id));
+          }
           if (!validBookId(input.id)) return json(response, 400, { error: 'Kitap kimliği geçersiz.' });
           return json(response, 200, await client.call('get_book', { id: input.id }));
         }
@@ -258,7 +269,8 @@ async function main() {
   if (token.length < 32) throw new Error('Eşleştirme anahtarı geçersiz.');
   const client = new ZlibClient(process.env.ZLIB_EXECUTABLE || 'zlib', directory);
   await client.ready;
-  const app = await createApp({ client, directory, stateDir, token, publicURL: process.env.EBOOK_PUBLIC_URL });
+  const swarm = new SwarmClient(stateDir);
+  const app = await createApp({ client, swarm, directory, stateDir, token, publicURL: process.env.EBOOK_PUBLIC_URL });
   // Launcher writes only the current tunnel origin here; credentials stay in another file.
   const publicFile = path.join(stateDir, 'public-url.txt');
   const refreshURL = setInterval(async () => {

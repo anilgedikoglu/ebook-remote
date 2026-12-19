@@ -75,3 +75,31 @@ test('servis kapanınca yarım kalan iş otomatik tekrar indirilmez', async t =>
   assert.equal(app.jobs[0].status, 'interrupted');
   t.after(() => rm(temp, { recursive: true, force: true }));
 });
+
+test('Zlib arızası Swarm sonuçlarını engellemez ve kaynak kimlikleri karışmaz', async t => {
+  const temp = await mkdtemp(path.join(os.tmpdir(), 'ebook-sources-'));
+  let swarmArgs;
+  const app = await createApp({
+    client: { async call() { throw new Error('Zlib bağlantısı yok'); } },
+    swarm: { async search(args) { swarmArgs = args; return { books: [{ id: 'swarm:42', name: 'Yerel kitap', source: 'swarm' }], page: 2, has_more: false }; },
+      async getBook(id) { return { id, name: 'Yerel kitap', download_supported: false }; } },
+    directory: path.join(temp, 'books'), stateDir: path.join(temp, 'state'), token: 'secret'
+  });
+  await new Promise(resolve => app.server.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${app.server.address().port}`;
+  t.after(async () => { await new Promise(resolve => app.server.close(resolve)); await rm(temp, { recursive: true, force: true }); });
+  const headers = { Authorization: 'Bearer secret', 'Content-Type': 'application/json' };
+  assert.equal((await fetch(base + '/api/search/swarm', { method: 'POST', body: '{}' })).status, 401);
+  const input = JSON.stringify({ query: 'Kitap', format: 'pdf', language: 'turkish', page: 2 });
+  const [zlib, swarm] = await Promise.all([
+    fetch(base + '/api/search', { method: 'POST', headers, body: input }),
+    fetch(base + '/api/search/swarm', { method: 'POST', headers, body: input })
+  ]);
+  assert.equal(zlib.status, 502); assert.equal(swarm.status, 200);
+  assert.equal((await swarm.json()).books[0].id, 'swarm:42');
+  assert.deepEqual(swarmArgs.extensions, ['pdf']); assert.deepEqual(swarmArgs.languages, ['turkish']); assert.equal(swarmArgs.page, 2);
+  const detail = await fetch(base + '/api/book', { method: 'POST', headers, body: '{"id":"swarm:42"}' });
+  assert.equal((await detail.json()).download_supported, false);
+  const wrongDownload = await fetch(base + '/api/jobs', { method: 'POST', headers, body: '{"id":"swarm:42"}' });
+  assert.equal(wrongDownload.status, 400);
+});
