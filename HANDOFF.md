@@ -1,20 +1,20 @@
 ## Ne yapıldı + değişen dosyalar
-- GitHub Pages arayüzü ve yerel Windows servisi çalışıyor. Node 24; giriş yapılmış zlib MCP hesabı, cloudflared Quick Tunnel ve QR eşleştirme kullanılıyor.
-- `server.mjs`, `mcp.mjs`, `public/*`: arama/ayrıntı, masaüstü ebook klasörüne kaydetme ve aynı dosyayı telefona sunma. CORS, Bearer eşleştirme, dosyaya özel süreli indirme bağlantıları mevcut.
-- `swarm.mjs`, `swarm_bridge.py`, `setup-swarm.ps1`: gerçek Swarmholler başlangıç kataloğuna salt okunur erişim. Z-Library ve Swarm sonuçları ayrı bölümlerde; sayfalama ve hata durumları bağımsız.
-- Swarm kaynağı yalnız arama/ayrıntı için bağlı; indirme düğmesi Z-Library sonuçlarına ait. Swarm ayrıntısından aynı başlık yeniden aranabilir. BitTorrent başlatılmaz.
-- 4 Node + 3 Python testi yerelde ve GitHub CI üzerinde geçti. Swarm sürümü kurucuda sabitlenmiştir. Kaynak dışı veriler ve anahtarlar depoya eklenmez.
+- GitHub Pages arayüzü ve Windows servisi çalışıyor. Node 24, zlib MCP, cloudflared ve QR/Bearer eşleştirme kullanılıyor.
+- `server.mjs`, `mcp.mjs`, `public/*`: arama/ayrıntı, masaüstü ebook klasörüne indirme ve aynı dosyayı telefona sunma; CORS ve dosyaya özel süreli indirme bağlantıları mevcut.
+- `swarm.mjs`, `swarm_bridge.py`, `setup-swarm.ps1`: gerçek Swarmholler başlangıç kataloğu. Z-Library ve Swarm sonuçları ayrı; hata ve sayfalama birbirinden bağımsız.
+- Yerel Swarm kataloğu tamamlandı: 11.861.671 kayıt, 1,71 GiB indeks. Veri `D:/EbookRemote/swarmholler`, Python `D:/EbookRemote/python` içinde. Canlı HTTPS üzerinde aynı sorgu her iki kaynaktan 10 sonuç verdi; Swarm ayrıntısı doğrulandı.
+- 4 Node + 3 Python testi yerelde/CI üzerinde geçti. İki sonuç bölümü ve kaynak ayrıntıları tarayıcı testiyle doğrulandı. Kaynak dışı veriler ve anahtarlar depoya eklenmez.
 
 ## Yarım kalan
-- D: sürücüsündeki Swarm katalog girdileri indiriliyor; tamamlandıktan sonra gerçek çift kaynak aramasını doğrula.
-- iPhone'da gerçek dosya indirme/Dosyalar'a kayıt kullanıcı tarafından henüz doğrulanmadı.
+- iPhone üzerinde gerçek dosya indirme/Dosyalar kaydı kullanıcı tarafından henüz doğrulanmadı.
+- Swarm kaynağı yalnız arama/ayrıntı için bağlı; indirme Z-Library sonuçlarına ait. Swarm ayrıntısından aynı başlık yeniden aranabilir. BitTorrent başlatılmaz.
 - Bilgisayar açık kalmalı. Arayüz adresi sabit; Quick Tunnel adresi yeniden başlatıldığında değişebilir. Otomatik başlangıç yok.
 
 ## Denenip olmayan ve nedeni
-- İlk Pages yayını Pages ayarı açılmadan başladı; ayar açılıp deploy tekrar çalıştırılınca geçti.
-- C: sürücüsünde katalog için gerekli 11 GiB boş alan yok; Swarm kaynak/verileri `D:/EbookRemote/swarmholler`, Python ortamı `D:/EbookRemote/python` altında.
+- İlk Pages yayını ayar açılmadan başladı; ayar açılıp deploy tekrar çalıştırılınca geçti.
+- C: sürücüsünde gerekli 11 GiB alan yoktu; katalog D: üzerinde kuruldu.
 - z-lib.gd girişte hata verdi; article.sk ile oturum doğrulandı.
 
 ## Sıradaki adım
-- Devam eden fetch/build tamamlandıktan sonra `SwarmClient` ve canlı HTTPS üzerinden gerçek sonuçları/detayı doğrula.
-- `start.ps1` servisi ve QR sayfasını açar; `stop.ps1` yalnız sahip olunan süreçleri kapatır. Ayarlar `%LOCALAPPDATA%/EbookRemote` içinde. Anahtar veya hesap bilgilerini devir notuna yazma.
+- Kullanıcı mevcut arayüzü yenileyip iki ayrı kaynakta arama yapabilir. Swarm indirmesi ayrıca talep edilirse ayrı entegrasyon gerekir.
+- `start.ps1` servisi/QR sayfasını açar; `stop.ps1` yalnız sahip olunan süreçleri kapatır. Ayarlar `%LOCALAPPDATA%/EbookRemote` içinde. Anahtar/hesap bilgisini devir notuna yazma.
