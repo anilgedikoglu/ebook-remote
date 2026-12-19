@@ -59,6 +59,7 @@ Kurucu [Swarmholler](https://github.com/emberian/swarmholler) kaynaklarını sab
 
 ```powershell
 npm test
+python -m unittest discover -s test -p 'test_*.py'
 ```
 
-Testler eşleştirme, yabancı kaynaklı istek reddi, parametre kontrolü, klasör sınırı, tekrar indirmeme, dosya sunumu, HTTP Range ve yeniden başlatma sonrası kesilen işleri kapsar. Mock dosyalar kullanılır; Zlib indirme kotası tüketilmez.
+Testler eşleştirme, yabancı kaynaklı istek reddi, parametre kontrolü, klasör sınırı, tekrar indirmeme, dosya sunumu, HTTP Range ve yeniden başlatma sonrası kesilen işleri kapsar. Python testleri Swarm katalog kimliklerini, filtreleri, sayfalamayı ve eksik metaveriyi doğrular. Kaynaklardan biri hata verdiğinde diğerinin çalışması da test edilir. Mock dosyalar kullanılır; Zlib indirme kotası tüketilmez.
