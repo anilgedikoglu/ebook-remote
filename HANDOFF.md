@@ -1,9 +1,9 @@
 ## Ne yapıldı + değişen dosyalar
 - GitHub Pages arayüzü ve Windows servisi çalışıyor. Node 24, zlib MCP, cloudflared ve QR/Bearer eşleştirme kullanılıyor.
-- `server.mjs`, `mcp.mjs`, `public/*`: arama/ayrıntı, masaüstü ebook klasörüne indirme ve aynı dosyayı telefona sunma; CORS ve dosyaya özel süreli indirme bağlantıları mevcut.
+- `server.mjs`, `mcp.mjs`, `public/*`: arama/ayrıntı, masaüstü ebook klasörüne indirme ve aynı dosyayı telefona sunma; CORS ve süreli indirme bağlantıları mevcut. `public/reader-bridge.js` ve `app.js`, Leader Reader WebView kanalında dosyayı uygulama kütüphanesine aktarır; başarı yalnız yerel kayıt onayıyla bildirilir. Normal tarayıcıda Dosyalar indirmesi sürer.
 - `swarm.mjs`, `swarm_bridge.py`, `setup-swarm.ps1`: gerçek Swarmholler başlangıç kataloğu. Z-Library ve Swarm sonuçları ayrı; hata ve sayfalama birbirinden bağımsız.
 - Yerel Swarm kataloğu tamamlandı: 11.861.671 kayıt, 1,71 GiB indeks. Veri `D:/EbookRemote/swarmholler`, Python `D:/EbookRemote/python` içinde. Canlı HTTPS üzerinde aynı sorgu her iki kaynaktan 10 sonuç verdi; Swarm ayrıntısı doğrulandı.
-- 4 Node + 3 Python testi yerelde/CI üzerinde geçti. İki sonuç bölümü ve kaynak ayrıntıları tarayıcı testiyle doğrulandı. Kaynak dışı veriler ve anahtarlar depoya eklenmez.
+- 5 Node + 3 Python testi mevcut; uygulama kanalı başarı/hata/zaman aşımı testi de eklendi. İki sonuç bölümü ve kaynak ayrıntıları tarayıcı testiyle doğrulandı. Kaynak dışı veriler ve anahtarlar depoya eklenmez.
 
 ## Yarım kalan
 - iPhone üzerinde gerçek dosya indirme/Dosyalar kaydı kullanıcı tarafından henüz doğrulanmadı.
