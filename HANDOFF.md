@@ -1,12 +1,15 @@
 ## Ne yapıldı + değişen dosyalar
+- GodMode cihazları için `family-store.mjs` + `server.mjs`: eşleştirme korumalı, yalnız ekleme yapan şifreli kitap aktarımı. İçerik/metadata opak saklanır; anahtar servise gitmez. Aynı kimlik üzerine yazılmaz, DELETE desteklenmez, eşzamanlı eklemeler seri kaydedilir. Kalıcı dosyalar `%LOCALAPPDATA%/EbookRemote/family` içinde. `test/family-store.test.mjs`: erişim, eşzamanlı ekleme, kalıcılık ve silmeme doğrulandı.
+- `public/app.js`: güvenilir uygulama kanalına mevcut bağlantıyı aktarır; yerel güvenli depodaki bağlantı WebView'a geri verilebilir. Tavsiyeler'deki sonuçtan seçilen kitabı `query`/`book` parametreleriyle doğrudan açar. `server.mjs` yerel `author-books.js` sunumunu da kapsar.
 - `public/app.js`, `public/author-books.js`, `public/style.css`: arama sonuçları ve kitap ayrıntısı altında aynı yazarın diğer kitapları iki kaynakta ayrı, sayfalı listelenir. İlk eşleşmenin yazarı arama altında kullanılır; ayrıntıda seçilen kitabın yazarı kullanılır. Başka yazarlar ve aynı başlığın tekrarları süzülür. `test/author-books.test.mjs` eşleştirme testi eklendi.
 - GitHub Pages arayüzü ve Windows servisi çalışıyor. Node 24, zlib MCP, cloudflared ve QR/Bearer eşleştirme kullanılıyor.
 - `server.mjs`, `mcp.mjs`, `public/*`: arama/ayrıntı, masaüstü ebook klasörüne indirme ve aynı dosyayı telefona sunma; CORS ve süreli indirme bağlantıları mevcut. `public/reader-bridge.js` ve `app.js`, Leader Reader WebView kanalında dosyayı uygulama kütüphanesine aktarır; başarı yalnız yerel kayıt onayıyla bildirilir. Normal tarayıcıda Dosyalar indirmesi sürer.
 - `swarm.mjs`, `swarm_bridge.py`, `setup-swarm.ps1`: gerçek Swarmholler başlangıç kataloğu. Z-Library ve Swarm sonuçları ayrı; hata ve sayfalama birbirinden bağımsız.
 - Yerel Swarm kataloğu tamamlandı: 11.861.671 kayıt, 1,71 GiB indeks. Veri `D:/EbookRemote/swarmholler`, Python `D:/EbookRemote/python` içinde. Canlı HTTPS üzerinde aynı sorgu her iki kaynaktan 10 sonuç verdi; Swarm ayrıntısı doğrulandı.
-- 5 Node + 3 Python testi mevcut; uygulama kanalı başarı/hata/zaman aşımı testi de eklendi. İki sonuç bölümü ve kaynak ayrıntıları tarayıcı testiyle doğrulandı. Kaynak dışı veriler ve anahtarlar depoya eklenmez.
+- 7 Node testi geçti; 3 Python testi mevcut. Kaynak dışı veriler ve anahtarlar depoya eklenmez.
 
 ## Yarım kalan
+- Yeni karşılıklı aile aktarımı için her cihazda güncel uygulama, mevcut servisle bir kez eşleştirme ve açık bilgisayar gerekir. Yeni kodun gerçek iPhone'lar arasında aktarımı henüz denenmedi. Kitap başına mevcut 50 MiB paylaşım sınırı korunur.
 - iPhone üzerinde gerçek dosya indirme/Dosyalar kaydı kullanıcı tarafından henüz doğrulanmadı.
 - Swarm kaynağı yalnız arama/ayrıntı için bağlı; indirme Z-Library sonuçlarına ait. Swarm ayrıntısından aynı başlık yeniden aranabilir. BitTorrent başlatılmaz.
 - Bilgisayar açık kalmalı. Arayüz adresi sabit; Quick Tunnel adresi yeniden başlatıldığında değişebilir. Otomatik başlangıç yok.

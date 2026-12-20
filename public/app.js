@@ -48,6 +48,9 @@ async function api(route, data) {
 function updateConnection() {
   $('#connection').textContent = connected ? 'Kitaplığın bağlı' : 'Bağlan';
   $('#connection').classList.toggle('connected', connected);
+  if (connected && pairingKey && hasReaderBridge()) {
+    window.LeaderReader.postMessage(JSON.stringify({ type: 'connection', server: serverURL, token: pairingKey }));
+  }
 }
 function pair() {
   $('#server-url').value = serverURL === location.origin && location.hostname.endsWith('github.io') ? '' : serverURL;
@@ -69,7 +72,25 @@ async function authenticate(token, target = serverURL) {
   connected = true; updateConnection();
   $('#pair-token').value = ''; $('#pair-error').textContent = ''; $('#pairing').close();
   await refreshDownloads();
+  await initialReaderSearch();
 }
+let initialSearchDone = false;
+async function initialReaderSearch() {
+  if (initialSearchDone || !connected) return;
+  const params = new URLSearchParams(location.search), query = params.get('query');
+  if (!query || query.length > 300) return;
+  initialSearchDone = true;
+  $('#query').value = query;
+  const id = params.get('book');
+  if (id && (/^\d+:[a-zA-Z0-9_-]{1,128}$/.test(id) || /^swarm:[1-9]\d{0,12}$/.test(id))) {
+    await showBook({ id, name: query, source: id.startsWith('swarm:') ? 'swarm' : 'zlib' });
+  } else await search();
+}
+window.ebookReaderConnect = async config => {
+  if (!hasReaderBridge() || !config || connected) return;
+  try { await authenticate(config.token, config.server); }
+  catch (error) { $('#search-status').textContent = error.message; }
+};
 $('#pair-form').onsubmit = async event => {
   event.preventDefault();
   try { await authenticate($('#pair-token').value.trim(), $('#server-url').value.trim()); }
@@ -310,7 +331,7 @@ const fragment = new URLSearchParams(location.hash.slice(1));
 if (fragment.has('key')) {
   const token = fragment.get('key'); history.replaceState(null, '', location.pathname);
   try { await authenticate(token, fragment.get('server') || serverURL); } catch (error) { pair(); $('#pair-error').textContent = error.message; }
-} else { await check(); if (connected) await refreshDownloads().catch(() => {}); }
+} else { await check(); if (connected) { await refreshDownloads().catch(() => {}); await initialReaderSearch(); } }
 setInterval(() => { if (connected && !document.hidden) refreshDownloads().catch(() => {}); }, 3000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) check().then(() => refreshDownloads()).catch(() => {}); });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});

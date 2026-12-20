@@ -7,6 +7,7 @@ import { randomBytes, timingSafeEqual, createHmac } from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { ZlibClient } from './mcp.mjs';
 import { SwarmClient } from './swarm.mjs';
+import { familyStore } from './family-store.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 export const validBookId = id => typeof id === 'string' && /^\d+:[a-zA-Z0-9_-]{1,128}$/.test(id);
@@ -58,6 +59,7 @@ export function searchArgs(input) {
 export async function createApp({ client, swarm, directory, stateDir, token, publicURL = '', frontendURL = '' }) {
   await mkdir(directory, { recursive: true });
   await mkdir(stateDir, { recursive: true });
+  const family = await familyStore(stateDir);
   const canonicalDirectory = await realpath(directory);
   const jobsFile = path.join(stateDir, 'jobs.json');
   let jobs = [];
@@ -94,6 +96,7 @@ export async function createApp({ client, swarm, directory, stateDir, token, pub
     ['/', ['index.html', 'text/html; charset=utf-8']],
     ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
     ['/reader-bridge.js', ['reader-bridge.js', 'text/javascript; charset=utf-8']],
+    ['/author-books.js', ['author-books.js', 'text/javascript; charset=utf-8']],
     ['/style.css', ['style.css', 'text/css; charset=utf-8']],
     ['/manifest.webmanifest', ['manifest.webmanifest', 'application/manifest+json']],
     ['/icon.svg', ['icon.svg', 'image/svg+xml']],
@@ -148,6 +151,7 @@ export async function createApp({ client, swarm, directory, stateDir, token, pub
         const fileTicketValid = ['GET', 'HEAD'].includes(request.method) && url.pathname.startsWith('/api/files/') &&
           validTicket(url.pathname.slice('/api/files/'.length), url.searchParams.get('ticket'));
         if (!authenticated(request) && !fileTicketValid) return json(response, 401, { error: 'Bilgisayarınla eşleştirme gerekiyor.' });
+        if (url.pathname.startsWith('/api/family/')) return await family(request, response, url.pathname);
         if (url.pathname === '/api/status' && request.method === 'GET') return json(response, 200, { connected: true, destination: 'Masaüstü / ebook' });
         if (url.pathname === '/api/search' && request.method === 'POST') {
           let args;
