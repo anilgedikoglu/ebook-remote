@@ -1,4 +1,5 @@
 ## Ne yapıldı + değişen dosyalar
+- `public/app.js`, `public/author-books.js`, `public/style.css`: arama sonuçları ve kitap ayrıntısı altında aynı yazarın diğer kitapları iki kaynakta ayrı, sayfalı listelenir. İlk eşleşmenin yazarı arama altında kullanılır; ayrıntıda seçilen kitabın yazarı kullanılır. Başka yazarlar ve aynı başlığın tekrarları süzülür. `test/author-books.test.mjs` eşleştirme testi eklendi.
 - GitHub Pages arayüzü ve Windows servisi çalışıyor. Node 24, zlib MCP, cloudflared ve QR/Bearer eşleştirme kullanılıyor.
 - `server.mjs`, `mcp.mjs`, `public/*`: arama/ayrıntı, masaüstü ebook klasörüne indirme ve aynı dosyayı telefona sunma; CORS ve süreli indirme bağlantıları mevcut. `public/reader-bridge.js` ve `app.js`, Leader Reader WebView kanalında dosyayı uygulama kütüphanesine aktarır; başarı yalnız yerel kayıt onayıyla bildirilir. Normal tarayıcıda Dosyalar indirmesi sürer.
 - `swarm.mjs`, `swarm_bridge.py`, `setup-swarm.ps1`: gerçek Swarmholler başlangıç kataloğu. Z-Library ve Swarm sonuçları ayrı; hata ve sayfalama birbirinden bağımsız.

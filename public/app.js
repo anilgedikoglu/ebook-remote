@@ -1,4 +1,5 @@
 import { hasReaderBridge, sendToReader } from './reader-bridge.js';
+import { bookAuthors, otherAuthorBooks } from './author-books.js';
 
 const $ = selector => document.querySelector(selector);
 if (hasReaderBridge()) {
@@ -122,6 +123,7 @@ async function searchSource(source, page, requestGeneration) {
       next.onclick = () => searchSource(source, page + 1, requestGeneration);
       pages.append(previous, el('span', '', `Sayfa ${page}`), next); pages.hidden = false;
     }
+    return books.map(book => ({ ...book, source }));
   } catch (error) {
     if (requestGeneration !== searchGeneration) return;
     list.replaceChildren(); status.textContent = error.message;
@@ -139,7 +141,12 @@ async function search() {
     $('#results-title').textContent = 'Kaynaklara göre sonuçlar';
     $('#result-count').textContent = '2 kaynak';
     for (const source of ['zlib', 'swarm']) $('#results').append(sourceSection(source));
-    await Promise.allSettled(['zlib', 'swarm'].map(source => searchSource(source, 1, requestGeneration)));
+    const results = await Promise.allSettled(['zlib', 'swarm'].map(source => searchSource(source, 1, requestGeneration)));
+    if (requestGeneration === searchGeneration) {
+      const first = results.flatMap(result => result.status === 'fulfilled' ? result.value || [] : [])
+        .find(book => bookAuthors(book).length);
+      if (first) appendAuthorBooks($('#results'), first, () => requestGeneration === searchGeneration);
+    }
   } catch (error) { $('#search-status').textContent = error.message; }
   finally { $('#search-button').disabled = false; }
 }
@@ -174,6 +181,53 @@ async function showBook(book) {
     const detail = await api('book', { id: book.id });
     if (current === generation && $('#book-dialog').open) { selectedBook = { ...book, ...detail }; renderBook(selectedBook); }
   } catch (error) { if (current === generation) $('#download-status').textContent = 'Ayrıntılar alınamadı: ' + error.message; }
+  if (current === generation && $('#book-dialog').open)
+    appendAuthorBooks($('#book-detail'), selectedBook, () => current === generation && $('#book-dialog').open);
+}
+function appendAuthorBooks(parent, book, isCurrent) {
+  const author = bookAuthors(book)[0];
+  if (!author) return;
+  const section = el('section', 'author-books');
+  section.append(el('h2', '', 'Aynı yazarın diğer kitapları'), el('p', '', author));
+  parent.append(section);
+  for (const source of ['zlib', 'swarm']) {
+    const group = el('section', 'source-section');
+    group.append(el('h3', '', sourceLabels[source]));
+    const status = el('p', 'source-status', 'Aranıyor…'); status.setAttribute('role', 'status');
+    const list = el('div'), pages = el('div', 'pagination');
+    group.append(status, list, pages); section.append(group);
+    let loading = false;
+    async function load(page) {
+      if (loading) return;
+      loading = true; status.textContent = 'Aranıyor…';
+      for (const button of pages.querySelectorAll('button')) button.disabled = true;
+      try {
+        const result = await api(source === 'swarm' ? 'search/swarm' : 'search', {
+          language: lastSearch?.language || '', format: lastSearch?.format || '', query: author, page,
+        });
+        if (!isCurrent() || !section.isConnected) return;
+        const books = otherAuthorBooks(result.books || [], book, author);
+        list.replaceChildren(...books.map(item => card({ ...item, source })));
+        status.textContent = books.length ? '' : 'Bu sayfada aynı yazara ait başka kitap bulunamadı.';
+        const more = source === 'swarm' ? result.has_more : page < (result.total_pages || 1);
+        pages.replaceChildren();
+        if (page > 1 || more) {
+          const previous = el('button', 'secondary', 'Önceki'); previous.type = 'button'; previous.disabled = page === 1;
+          previous.onclick = () => load(page - 1);
+          const next = el('button', 'secondary', 'Sonraki'); next.type = 'button'; next.disabled = !more;
+          next.onclick = () => load(page + 1);
+          pages.append(previous, el('span', '', `Sayfa ${page}`), next);
+        }
+      } catch (error) {
+        if (isCurrent() && section.isConnected) {
+          status.textContent = error.message;
+          const retry = el('button', 'secondary', 'Tekrar dene'); retry.type = 'button'; retry.onclick = () => load(page);
+          pages.replaceChildren(retry);
+        }
+      } finally { loading = false; }
+    }
+    void load(1);
+  }
 }
 async function phoneDownload(job) {
   const result = await api('file-ticket', { id: job.id });
