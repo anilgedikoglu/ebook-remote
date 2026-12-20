@@ -1,4 +1,6 @@
 ## Ne yapıldı + değişen dosyalar
+- GodMode cihazları artık elle eşleştirilmeden bağlanır. `godmode-discovery.mjs`, `publish-godmode.mjs`: güncel tünel ve servis anahtarı mevcut aile paket biçiminde şifrelenip `godmode/connection.bin` olarak yayımlanır; değişiklik yoksa commit atılmaz. Aile anahtarı yalnız sahibin yerel durum klasöründe (`godmode-key.bin`), git dışında tutulur. GitHub yazma işlemi yalnız bu bilgisayarın mevcut gh oturumuyla yapılır; uygulamalara GitHub yetkisi verilmez.
+- `start.ps1` dış tünel hazır olunca otomatik kaydı günceller. `public/app.js` native bağlantıyı başlangıç kontrolüyle çakıştırmaz ve hazır bildirimi gönderir; eski bağlantı kontrolü 8 saniyede sonlanır. `test/godmode-discovery.test.mjs` ile paket/yayın/yenileme doğrulandı; toplam 9 Node testi geçti.
 - GodMode cihazları için `family-store.mjs` + `server.mjs`: eşleştirme korumalı, yalnız ekleme yapan şifreli kitap aktarımı. İçerik/metadata opak saklanır; anahtar servise gitmez. Aynı kimlik üzerine yazılmaz, DELETE desteklenmez, eşzamanlı eklemeler seri kaydedilir. Kalıcı dosyalar `%LOCALAPPDATA%/EbookRemote/family` içinde. `test/family-store.test.mjs`: erişim, eşzamanlı ekleme, kalıcılık ve silmeme doğrulandı.
 - `public/app.js`: güvenilir uygulama kanalına mevcut bağlantıyı aktarır; yerel güvenli depodaki bağlantı WebView'a geri verilebilir. Tavsiyeler'deki sonuçtan seçilen kitabı `query`/`book` parametreleriyle doğrudan açar. `server.mjs` yerel `author-books.js` sunumunu da kapsar.
 - `public/app.js`, `public/author-books.js`, `public/style.css`: arama sonuçları ve kitap ayrıntısı altında aynı yazarın diğer kitapları iki kaynakta ayrı, sayfalı listelenir. İlk eşleşmenin yazarı arama altında kullanılır; ayrıntıda seçilen kitabın yazarı kullanılır. Başka yazarlar ve aynı başlığın tekrarları süzülür. `test/author-books.test.mjs` eşleştirme testi eklendi.
@@ -9,7 +11,7 @@
 - 7 Node testi geçti; 3 Python testi mevcut. Kaynak dışı veriler ve anahtarlar depoya eklenmez.
 
 ## Yarım kalan
-- Yeni karşılıklı aile aktarımı için her cihazda güncel uygulama, mevcut servisle bir kez eşleştirme ve açık bilgisayar gerekir. Yeni kodun gerçek iPhone'lar arasında aktarımı henüz denenmedi. Kitap başına mevcut 50 MiB paylaşım sınırı korunur.
+- Yeni karşılıklı aile aktarımı için her cihazda güncel uygulama, otomatik bağlantıyı içeren uygulama sürümü ve açık bilgisayar gerekir; cihazlara adres/anahtar girilmez. Yeni kodun gerçek iPhone'lar arasında aktarımı henüz denenmedi. Kitap başına mevcut 50 MiB paylaşım sınırı korunur.
 - iPhone üzerinde gerçek dosya indirme/Dosyalar kaydı kullanıcı tarafından henüz doğrulanmadı.
 - Swarm kaynağı yalnız arama/ayrıntı için bağlı; indirme Z-Library sonuçlarına ait. Swarm ayrıntısından aynı başlık yeniden aranabilir. BitTorrent başlatılmaz.
 - Bilgisayar açık kalmalı. Arayüz adresi sabit; Quick Tunnel adresi yeniden başlatıldığında değişebilir. Otomatik başlangıç yok.

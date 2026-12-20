@@ -9,4 +9,5 @@ __pycache__/
 *.part
 .venv/
 pairing-key.txt
+godmode-key.bin
 phone.html

@@ -56,6 +56,10 @@ if (-not $LocalOnly) {
     $publicURL | Set-Content $publicURLFile
   }
 }
+if (-not $LocalOnly) {
+  & $nodeExe (Join-Path $projectDir 'publish-godmode.mjs')
+  if ($LASTEXITCODE -ne 0) { Write-Warning 'GodMode otomatik bağlantısı güncellenemedi.' }
+}
 & $nodeExe (Join-Path $projectDir 'pairing.mjs') $publicURL
 if ($LASTEXITCODE -ne 0) { throw 'Eşleştirme sayfası hazırlanamadı.' }
 Start-Process (Join-Path $stateDir 'phone.html') -WindowStyle Normal

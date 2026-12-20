@@ -22,6 +22,7 @@ function normalizedServer(value) {
 }
 const apiURL = route => new URL('/api/' + route, serverURL).toString();
 let connected = false, lastSearch, searchGeneration = 0;
+let starting = true, nativeConnection;
 const sourceLabels = { zlib: 'Z-Library’de bulunanlar', swarm: 'Swarmholler’da bulunanlar' };
 let selectedBook, generation = 0;
 const pendingPhone = new Set();
@@ -33,9 +34,13 @@ function el(tag, className, value) {
   return node;
 }
 async function api(route, data) {
-  const response = await fetch(apiURL(route), { credentials: 'same-origin',
+  const controller = new AbortController();
+  const timer = route === 'status' ? setTimeout(() => controller.abort(), 8000) : null;
+  let response;
+  try { response = await fetch(apiURL(route), { credentials: 'same-origin', signal: controller.signal,
     headers: { ...(pairingKey ? { Authorization: 'Bearer ' + pairingKey } : {}), ...(data === undefined ? {} : { 'Content-Type': 'application/json' }) },
-    ...(data === undefined ? {} : { method: 'POST', body: JSON.stringify(data) }) });
+    ...(data === undefined ? {} : { method: 'POST', body: JSON.stringify(data) }) }); }
+  finally { if (timer !== null) clearTimeout(timer); }
   let result;
   try { result = await response.json(); }
   catch { throw new Error('Bilgisayara ulaşılamıyor. Servis ve dış bağlantının açık olduğunu kontrol et.'); }
@@ -88,6 +93,7 @@ async function initialReaderSearch() {
 }
 window.ebookReaderConnect = async config => {
   if (!hasReaderBridge() || !config || connected) return;
+  if (starting) { nativeConnection = config; return; }
   try { await authenticate(config.token, config.server); }
   catch (error) { $('#search-status').textContent = error.message; }
 };
@@ -332,6 +338,9 @@ if (fragment.has('key')) {
   const token = fragment.get('key'); history.replaceState(null, '', location.pathname);
   try { await authenticate(token, fragment.get('server') || serverURL); } catch (error) { pair(); $('#pair-error').textContent = error.message; }
 } else { await check(); if (connected) { await refreshDownloads().catch(() => {}); await initialReaderSearch(); } }
+starting = false;
+if (nativeConnection) await window.ebookReaderConnect(nativeConnection);
+if (hasReaderBridge()) window.LeaderReader.postMessage(JSON.stringify({ type: 'ready' }));
 setInterval(() => { if (connected && !document.hidden) refreshDownloads().catch(() => {}); }, 3000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) check().then(() => refreshDownloads()).catch(() => {}); });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
