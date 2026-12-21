@@ -1,4 +1,7 @@
 ## Ne yapıldı + değişen dosyalar
+- GodMode araması Leader Reader ile aynı siyah/beyaz görünümü kullanır; görünen kaynak adları Kaynak A/B, marka GodMode (`public/index.html`, `style.css`, `app.js`, `manifest.webmanifest`, `icon.svg`). Kaynak kimlikleri/API ve indirme davranışı korunur.
+- `public/appearance.js` CSS'ten önce uygulamanın theme/embedded parametrelerini alır; `ebookReaderAppearance` canlı tema değişimini uygular. Uygulama seçimi cihaz temasından önceliklidir; bağımsız tarayıcı cihaz temasını izler. CSS eski uygulamanın beyaz inline zemin zorlamasına karşı da okunabilir kalır. Asset sürüm parametreleri eski CSS/JS önbelleğini aşar; yerel servis appearance.js sunar (`server.mjs`).
+- `test/appearance.test.mjs` ilk çizim, uygulama önceliği, canlı değişim ve bağımsız tema kontrolleri. Toplam 13 Node + 3 Python testi geçti. Örnek API ile gerçek web sayfasının açık/koyu sonuç listesi ve kitap ayrıntısı tarayıcıda incelendi; örnekler üretim sayfasına eklenmedi.
 - GodMode cihazları artık elle eşleştirilmeden bağlanır. `godmode-discovery.mjs`, `publish-godmode.mjs`: güncel tünel ve servis anahtarı mevcut aile paket biçiminde şifrelenip `godmode/connection.bin` olarak yayımlanır; değişiklik yoksa commit atılmaz. Aile anahtarı yalnız sahibin yerel durum klasöründe (`godmode-key.bin`), git dışında tutulur. GitHub yazma işlemi yalnız bu bilgisayarın mevcut gh oturumuyla yapılır; uygulamalara GitHub yetkisi verilmez.
 - `start.ps1` dış tünel hazır olunca otomatik kaydı günceller. `public/app.js` native bağlantıyı başlangıç kontrolüyle çakıştırmaz ve hazır bildirimi gönderir; eski bağlantı kontrolü 8 saniyede sonlanır. `test/godmode-discovery.test.mjs` ile paket/yayın/yenileme doğrulandı; toplam 9 Node testi geçti.
 - GodMode cihazları için `family-store.mjs` + `server.mjs`: eşleştirme korumalı, yalnız ekleme yapan şifreli kitap aktarımı. İçerik/metadata opak saklanır; anahtar servise gitmez. Aynı kimlik üzerine yazılmaz, DELETE desteklenmez, eşzamanlı eklemeler seri kaydedilir. Kalıcı dosyalar `%LOCALAPPDATA%/EbookRemote/family` içinde. `test/family-store.test.mjs`: erişim, eşzamanlı ekleme, kalıcılık ve silmeme doğrulandı.
@@ -11,6 +14,7 @@
 - 7 Node testi geçti; 3 Python testi mevcut. Kaynak dışı veriler ve anahtarlar depoya eklenmez.
 
 ## Yarım kalan
+- Uygulamanın kendi gece seçiminin kesin aktarımı için Leader Reader'daki eşleşen `remote_search_page.dart` değişikliği yeni uygulama sürümüne dahil edilmeli; gerçek iPhone/Android WebView'da ayrıca doğrulanmalı. Web bağımsız tarayıcıda da cihaz temasını destekler.
 - Yeni karşılıklı aile aktarımı için her cihazda güncel uygulama, otomatik bağlantıyı içeren uygulama sürümü ve açık bilgisayar gerekir; cihazlara adres/anahtar girilmez. Yeni kodun gerçek iPhone'lar arasında aktarımı henüz denenmedi. Kitap başına mevcut 50 MiB paylaşım sınırı korunur.
 - iPhone üzerinde gerçek dosya indirme/Dosyalar kaydı kullanıcı tarafından henüz doğrulanmadı.
 - Swarm kaynağı yalnız arama/ayrıntı için bağlı; indirme Z-Library sonuçlarına ait. Swarm ayrıntısından aynı başlık yeniden aranabilir. BitTorrent başlatılmaz.

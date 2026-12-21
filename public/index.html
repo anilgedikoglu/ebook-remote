@@ -2,31 +2,31 @@
 <html lang="tr">
 <head>
   <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#102a27"><meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-title" content="Ebook"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#ffffff"><meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="GodMode"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="manifest" href="./manifest.webmanifest"><link rel="icon" href="./icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./style.css"><title>Ebook · Cebindeki kitaplık</title>
+  <script src="./appearance.js?v=20261221"></script>
+  <link rel="stylesheet" href="./style.css?v=20261221"><title>GodMode · Kitap ara</title>
 </head>
 <body>
-<header><a class="brand" href="./">e<span>book</span><i>✦</i></a><button id="connection" class="connection" type="button">Bağlan</button></header>
+<header><a class="brand" href="./">GodMode</a><button id="connection" class="connection" type="button">Bağlan</button></header>
+<nav aria-label="Arama bölümleri"><button id="tab-search" class="active" type="button">Arama</button><button id="tab-downloads" type="button">İndirilenler</button></nav>
 <main>
   <section id="search-panel">
-    <p class="eyebrow">CEBİNDEKİ KİTAPLIK</p><h1>Bir sonraki<br> <em>kitabını bul.</em></h1>
-    <p class="intro">Ara, incele, seç. Kitabın hem telefonunda<br>hem bilgisayarındaki kitaplığında olsun.</p>
     <form id="search-form">
       <div class="query-box"><span aria-hidden="true">⌕</span><input id="query" type="search" maxlength="300" placeholder="Kitap, yazar veya ISBN" aria-label="Kitap, yazar veya ISBN" required><button type="submit" id="search-button">Ara</button></div>
       <div class="filters"><label>Dil<select id="language"><option value="">Tüm diller</option><option value="turkish">Türkçe</option><option value="english">İngilizce</option><option value="german">Almanca</option><option value="french">Fransızca</option><option value="spanish">İspanyolca</option></select></label><label>Biçim<select id="format"><option value="">EPUB / PDF</option><option value="epub">EPUB</option><option value="pdf">PDF</option></select></label></div>
       <details class="year-filter"><summary>Yıl aralığı</summary><div class="filters"><label>Başlangıç<input id="from-year" type="number" min="1000" max="9999" placeholder="Herhangi"></label><label>Bitiş<input id="to-year" type="number" min="1000" max="9999" placeholder="Herhangi"></label></div></details>
     </form>
     <div id="search-status" class="message" role="status" aria-live="polite"></div>
-    <div class="section-heading"><h2 id="results-title">Kitaplığın her yerde.</h2><span id="result-count"></span></div>
-    <div id="results"><div class="empty-state"><div class="book-art" aria-hidden="true">e<span>✦</span></div><div><h3>Bir kitapla başla.</h3><p>İndirdiğin kitap bilgisayarda saklanır.<br>Telefon kopyasını Dosyalar’a kaydedebilirsin.</p></div></div></div>
+    <div class="section-heading"><h2 id="results-title">Sonuçlar</h2><span id="result-count"></span></div>
+    <div id="results"><div class="empty-state"><h3>Kitap, yazar veya ISBN ile ara.</h3><p>Sonuçlar iki kaynak için ayrı gösterilir.</p></div></div>
   </section>
-  <section id="downloads-panel" hidden><p class="eyebrow">KİTAPLIĞIN</p><h1>İndirdiğin<br><em>tüm kitaplar.</em></h1><p class="intro">Bilgisayarda saklanan kopyalar.<br>Telefona yeniden indirirken kota harcanmaz.</p><div id="downloads" class="download-list"></div></section>
+  <section id="downloads-panel" hidden><h2>İndirilenler</h2><p class="intro">Bilgisayarda kayıtlı kitapların. Tekrar indirirken kota harcanmaz.</p><div id="downloads" class="download-list"></div></section>
   <aside class="install-note">Ana ekranına ekle <span>Safari’de Paylaş → Ana Ekrana Ekle.<br>Bilgisayarın açıkken her yerden eriş.</span></aside>
 </main>
-<nav aria-label="Ana menü"><button id="tab-search" class="active" type="button">⌕ <span>Kitap bul</span></button><button id="tab-downloads" type="button">▤ <span>Kitaplığım</span></button></nav>
-<dialog id="pairing"><form id="pair-form"><p class="eyebrow">BİLGİSAYARINLA EŞLEŞTİR</p><h2>Kitaplığını bağla.</h2><p>Bilgisayar bağlantısını ve eşleştirme anahtarını bir kez gir. Zlib şifren bilgisayarında kalır.</p><label>Bilgisayar bağlantısı<input id="server-url" type="url" placeholder="https://…trycloudflare.com" autocomplete="url" required></label><label>Eşleştirme anahtarı<input id="pair-token" type="password" autocomplete="off" required></label><p id="pair-error" role="alert"></p><div class="dialog-actions"><button type="button" class="secondary" id="pair-close">Kapat</button><button type="submit" class="primary">Bağlan</button></div></form></dialog>
+
+<dialog id="pairing"><form id="pair-form"><p class="eyebrow">BİLGİSAYARINLA EŞLEŞTİR</p><h2>Kitaplığını bağla.</h2><p>Bilgisayar bağlantısını ve eşleştirme anahtarını bir kez gir. Hesap şifren bilgisayarında kalır.</p><label>Bilgisayar bağlantısı<input id="server-url" type="url" placeholder="https://…trycloudflare.com" autocomplete="url" required></label><label>Eşleştirme anahtarı<input id="pair-token" type="password" autocomplete="off" required></label><p id="pair-error" role="alert"></p><div class="dialog-actions"><button type="button" class="secondary" id="pair-close">Kapat</button><button type="submit" class="primary">Bağlan</button></div></form></dialog>
 <dialog id="book-dialog"><button id="book-close" class="close" aria-label="Kapat" type="button">×</button><div id="book-detail"></div></dialog>
-<script src="./app.js" type="module"></script>
+<script src="./app.js?v=20261221" type="module"></script>
 </body></html>

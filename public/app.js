@@ -4,8 +4,7 @@ import { bookAuthors, otherAuthorBooks } from './author-books.js';
 const $ = selector => document.querySelector(selector);
 if (hasReaderBridge()) {
   $('.install-note').hidden = true;
-  document.documentElement.style.background = 'white';
-  document.body.style.background = 'white';
+  window.ebookReaderAppearance?.({ embedded: true });
 }
 let serverURL = location.origin;
 let pairingKey = '';
@@ -23,7 +22,7 @@ function normalizedServer(value) {
 const apiURL = route => new URL('/api/' + route, serverURL).toString();
 let connected = false, lastSearch, searchGeneration = 0;
 let starting = true, nativeConnection;
-const sourceLabels = { zlib: 'Z-Library’de bulunanlar', swarm: 'Swarmholler’da bulunanlar' };
+const sourceLabels = { zlib: 'Kaynak A', swarm: 'Kaynak B' };
 let selectedBook, generation = 0;
 const pendingPhone = new Set();
 const text = value => Array.isArray(value) ? value.join(', ') : String(value ?? '');
@@ -182,7 +181,7 @@ $('#book-close').onclick = () => { generation++; $('#book-dialog').close(); };
 $('#book-dialog').addEventListener('cancel', () => generation++);
 function renderBook(book) {
   const detail = $('#book-detail'); detail.replaceChildren();
-  detail.append(el('p', 'eyebrow', (book.source === 'swarm' ? 'SWARMHOLLER' : 'Z-LIBRARY') + (book.extension ? ' · ' + book.extension.toUpperCase() : '')),
+  detail.append(el('p', 'eyebrow', sourceLabels[book.source === 'swarm' ? 'swarm' : 'zlib'] + (book.extension ? ' · ' + book.extension.toUpperCase() : '')),
     el('h2', '', book.name || book.title || 'Kitap'), el('p', '', text(book.authors) || 'Yazar bilinmiyor'));
   const metadata = el('dl', 'detail-meta');
   for (const [label, value] of [['Dil', book.language], ['Yıl', book.year], ['Boyut', book.size], ['Yayınevi', book.publisher], ['ISBN', book.isbn], ['Puan', book.rating], ['Katalog', book.catalog]]) {
@@ -195,10 +194,10 @@ function renderBook(book) {
     detail.append(el('p', 'description', parsed.body.textContent));
   }
   const isSwarm = book.source === 'swarm';
-  const button = el('button', 'primary download-button', isSwarm ? 'Bu başlığı Z-Library’de ara' : hasReaderBridge() ? 'Kütüphaneye ve bilgisayara indir' : 'Telefona ve bilgisayara indir');
+  const button = el('button', 'primary download-button', isSwarm ? 'Bu başlığı Kaynak A’da ara' : hasReaderBridge() ? 'Kütüphaneye ve bilgisayara indir' : 'Telefona ve bilgisayara indir');
   button.type = 'button';
   button.onclick = isSwarm ? () => { generation++; $('#book-dialog').close(); $('#query').value = book.name || book.title || ''; search(); } : () => download(book, button);
-  detail.append(button, el('p', 'download-note', isSwarm ? 'Bu kayıt Swarmholler’ın yerel kataloğundan. Bu kaynak için indirme henüz bağlı değil; aynı başlığı Z-Library’de de arayabilirsin.' : hasReaderBridge() ? 'Bilgisayardaki ebook klasörüne ve uygulama kütüphanene kaydedilir.' : 'Önce masaüstü / ebook klasörüne kaydedilir. Sonra telefon indirmesi başlar; Safari’nin indirme onayını kabul et.'));
+  detail.append(button, el('p', 'download-note', isSwarm ? 'Bu kayıt Kaynak B’nin yerel kataloğundan. Bu kaynak için indirme henüz bağlı değil; aynı başlığı Kaynak A’da de arayabilirsin.' : hasReaderBridge() ? 'Bilgisayardaki kitap klasörüne ve uygulama kütüphanene kaydedilir.' : 'Önce masaüstü / ebook klasörüne kaydedilir. Sonra telefon indirmesi başlar; Safari’nin indirme onayını kabul et.'));
   const status = el('div', 'message'); status.id = 'download-status'; status.setAttribute('role', 'status'); detail.append(status);
 }
 async function showBook(book) {

@@ -94,6 +94,7 @@ export async function createApp({ client, swarm, directory, stateDir, token, pub
   }
   const staticFiles = new Map([
     ['/', ['index.html', 'text/html; charset=utf-8']],
+    ['/appearance.js', ['appearance.js', 'text/javascript; charset=utf-8']],
     ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
     ['/reader-bridge.js', ['reader-bridge.js', 'text/javascript; charset=utf-8']],
     ['/author-books.js', ['author-books.js', 'text/javascript; charset=utf-8']],
