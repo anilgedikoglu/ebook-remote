@@ -2,6 +2,7 @@ import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import path from 'node:path';
+import { catalogToken } from './catalog-access.mjs';
 
 export function validConnection(value) {
   if (!value || typeof value !== 'object' ||
@@ -62,5 +63,21 @@ export async function publishDiscovery(stateDir, run = github) {
   const body = { message: 'Refresh encrypted GodMode connection', branch: 'main',
     content: encodeConnection(config, key).toString('base64'), ...(previous?.sha ? { sha: previous.sha } : {}) };
   await run(['--method', 'PUT', endpoint, '--input', '-'], JSON.stringify(body));
+  return true;
+}
+
+// Public catalog credential is deliberately separate from the family credential.
+export async function publishCatalogDiscovery(stateDir, run = github) {
+  const config = validConnection({
+    server: (await readFile(path.join(stateDir, 'public-url.txt'), 'utf8')).trim(),
+    token: (await readFile(path.join(stateDir, 'pairing-key.txt'), 'utf8')).trim(),
+  });
+  const value = {server: config.server, token: catalogToken(config.token)};
+  const endpoint = 'repos/anilgedikoglu/ebook-remote/contents/reader/connection.json';
+  const raw = await run(['--method','GET',endpoint+'?ref=main']);
+  const previous = raw ? JSON.parse(raw) : null;
+  const content = JSON.stringify(value);
+  if (previous?.content && Buffer.from(previous.content,'base64').toString('utf8') === content) return false;
+  await run(['--method','PUT',endpoint,'--input','-'],JSON.stringify({message:'Refresh public catalog connection',branch:'main',content:Buffer.from(content).toString('base64'),...(previous?.sha?{sha:previous.sha}:{})}));
   return true;
 }

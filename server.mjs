@@ -7,10 +7,12 @@ import { randomBytes, timingSafeEqual, createHmac } from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { ZlibClient } from './mcp.mjs';
 import { SwarmClient } from './swarm.mjs';
+import { catalogToken } from './catalog-access.mjs';
 import { familyStore } from './family-store.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 export const validBookId = id => typeof id === 'string' && /^\d+:[a-zA-Z0-9_-]{1,128}$/.test(id);
+export const validSwarmId = id => typeof id === 'string' && /^swarm:[1-9]\d{0,12}$/.test(id);
 export function inside(base, file) {
   const relative = path.relative(base, file);
   return relative !== '' && !relative.startsWith('..' + path.sep) && relative !== '..' && !path.isAbsolute(relative);
@@ -87,10 +89,13 @@ export async function createApp({ client, swarm, directory, stateDir, token, pub
     return /^\d+$/.test(expires) && Number(expires) > Date.now() &&
       Number(expires) <= Date.now() + 600_000 && equal(signature, signTicket(id, expires));
   }
-  function authenticated(request) {
+  const readerToken = catalogToken(token);
+  function accessLevel(request) {
     const bearer = request.headers.authorization?.replace(/^Bearer /, '');
     const cookie = request.headers.cookie?.split(';').map(s => s.trim()).find(s => s.startsWith('ebook_session='))?.slice(14);
-    return equal(bearer, token) || equal(cookie, token);
+    if (equal(bearer, token) || equal(cookie, token)) return 'full';
+    if (equal(bearer, readerToken) || equal(cookie, readerToken)) return 'catalog';
+    return null;
   }
   const staticFiles = new Map([
     ['/', ['index.html', 'text/html; charset=utf-8']],
@@ -138,20 +143,22 @@ export async function createApp({ client, swarm, directory, stateDir, token, pub
         if (failure && failure.count >= 15 && Date.now() - failure.start < 300_000)
           return json(response, 429, { error: 'Çok fazla giriş denemesi. Beş dakika sonra tekrar dene.' });
         const input = await body(request);
-        if (!equal(input.token, token)) {
+        if (!equal(input.token, token) && !equal(input.token, readerToken)) {
           const current = failure && Date.now() - failure.start < 300_000 ? failure : { count: 0, start: Date.now() };
           current.count++; authFailures.set(ip, current);
           return json(response, 401, { error: 'Eşleştirme anahtarı yanlış.' });
         }
         authFailures.delete(ip);
         const secure = !localHost;
-        response.setHeader('Set-Cookie', `ebook_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000${secure ? '; Secure' : ''}`);
+        response.setHeader('Set-Cookie', `ebook_session=${input.token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000${secure ? '; Secure' : ''}`);
         return json(response, 200, { ok: true });
       }
+      const access = accessLevel(request);
       if (url.pathname.startsWith('/api/')) {
         const fileTicketValid = ['GET', 'HEAD'].includes(request.method) && url.pathname.startsWith('/api/files/') &&
           validTicket(url.pathname.slice('/api/files/'.length), url.searchParams.get('ticket'));
-        if (!authenticated(request) && !fileTicketValid) return json(response, 401, { error: 'Bilgisayarınla eşleştirme gerekiyor.' });
+        if (!access && !fileTicketValid) return json(response, 401, { error: 'Bilgisayarınla eşleştirme gerekiyor.' });
+        if (access === 'catalog' && !['/api/status','/api/search','/api/search/swarm','/api/book','/api/jobs','/api/file-ticket'].includes(url.pathname) && !url.pathname.startsWith('/api/files/')) return json(response, 403, { error: 'Bu bağlantı yalnız kitap arama ve indirme içindir.' });
         if (url.pathname.startsWith('/api/family/')) return await family(request, response, url.pathname);
         if (url.pathname === '/api/status' && request.method === 'GET') return json(response, 200, { connected: true, destination: 'Masaüstü / ebook' });
         if (url.pathname === '/api/search' && request.method === 'POST') {
@@ -167,14 +174,19 @@ export async function createApp({ client, swarm, directory, stateDir, token, pub
         }
         if (url.pathname === '/api/book' && request.method === 'POST') {
           const input = await body(request);
-          if (typeof input.id === 'string' && /^swarm:[1-9]\d{0,12}$/.test(input.id)) {
+          if (validSwarmId(input.id)) {
             if (!swarm) return json(response, 503, { error: 'Swarmholler henüz kurulmadı.' });
             return json(response, 200, await swarm.getBook(input.id));
           }
           if (!validBookId(input.id)) return json(response, 400, { error: 'Kitap kimliği geçersiz.' });
           return json(response, 200, await client.call('get_book', { id: input.id }));
         }
-        if (url.pathname === '/api/jobs' && request.method === 'GET') return json(response, 200, jobs.map(publicJob).reverse());
+        if (url.pathname === '/api/jobs' && request.method === 'GET') {
+          if (access !== 'catalog') return json(response, 200, jobs.map(publicJob).reverse());
+          const ids = (url.searchParams.get('ids') || '').split(',').filter(Boolean);
+          if (ids.length > 50 || ids.some(id => !/^[a-f0-9]{32}$/.test(id))) return json(response, 400, { error: 'İndirme listesi geçersiz.' });
+          return json(response, 200, jobs.filter(job => ids.includes(job.id)).map(publicJob).reverse());
+        }
         if (url.pathname === '/api/file-ticket' && request.method === 'POST') {
           const input = await body(request);
           const job = jobs.find(item => item.id === input.id && item.status === 'complete');
@@ -184,9 +196,16 @@ export async function createApp({ client, swarm, directory, stateDir, token, pub
         }
         if (url.pathname === '/api/jobs' && request.method === 'POST') {
           const input = await body(request);
-          if (!validBookId(input.id)) return json(response, 400, { error: 'Kitap kimliği geçersiz.' });
+          const fromSwarm = validSwarmId(input.id);
+          if (!validBookId(input.id) && !fromSwarm) return json(response, 400, { error: 'Kitap kimliği geçersiz.' });
+          let selected;
+          if (fromSwarm) {
+            if (!swarm?.downloadBook) return json(response, 503, { error: 'Kaynak B indirme servisi hazır değil.' });
+            selected = await swarm.getBook(input.id);
+            if (!selected.download_supported) return json(response, 409, { error: selected.unavailable_reason || 'Bu kitap için dosya eşleştirmesi bulunamadı.' });
+          }
           const previous = jobs.find(job => job.bookId === input.id);
-          if (previous) {
+          if (previous?.status === 'complete' || previous?.status === 'downloading') {
             if (previous.status === 'complete') {
               try { await stat(previous.path); }
               catch { return json(response, 409, { error: 'Önceden indirilen dosya taşınmış. Bilgisayardaki ebook klasörünü kontrol et.' }); }
@@ -194,14 +213,17 @@ export async function createApp({ client, swarm, directory, stateDir, token, pub
             return json(response, 200, publicJob(previous));
           }
           if (jobs.filter(job => job.status === 'downloading').length >= 2) return json(response, 429, { error: 'İki indirme sürüyor. Tamamlanmalarını bekle.' });
-          const job = { id: randomBytes(16).toString('hex'), bookId: input.id,
-            title: String(input.title || 'Kitap').slice(0, 500), status: 'downloading', created: new Date().toISOString() };
-          jobs.push(job);
+          const job = previous || { id: randomBytes(16).toString('hex'), bookId: input.id };
+          Object.assign(job, { title: String(selected?.name || input.title || 'Kitap').slice(0, 500), status: 'downloading', created: new Date().toISOString() });
+          delete job.error;
+          if (!previous) jobs.push(job);
           await save();
           json(response, 202, publicJob(job));
           void (async () => {
             try {
-              const result = await client.call('download_book', { id: input.id, dir: directory });
+              const result = fromSwarm
+                ? await swarm.downloadBook(input.id, canonicalDirectory)
+                : await client.call('download_book', { id: input.id, dir: directory });
               if (!result.path) throw new Error('İndirme tamamlandığı doğrulanamadı. Bilgisayardaki klasörü kontrol et.');
               const file = await realpath(result.path);
               if (!inside(canonicalDirectory, file)) throw new Error('Dosya izin verilen klasörün dışında.');

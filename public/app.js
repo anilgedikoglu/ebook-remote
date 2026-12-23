@@ -1,4 +1,4 @@
-import { hasReaderBridge, sendToReader } from './reader-bridge.js';
+import { hasReaderBridge, sendToReader, authorizeDownload } from './reader-bridge.js?v=20261223b';
 import { bookAuthors, otherAuthorBooks } from './author-books.js';
 
 const $ = selector => document.querySelector(selector);
@@ -22,6 +22,14 @@ function normalizedServer(value) {
 const apiURL = route => new URL('/api/' + route, serverURL).toString();
 let connected = false, lastSearch, searchGeneration = 0;
 let starting = true, nativeConnection;
+let connectionScope = 'catalog', requiresDownloadAuthorization = true;
+const ownJobs = new Set();
+try { for (const id of JSON.parse(localStorage.getItem('reader-jobs') || '[]')) if (/^[a-f0-9]{32}$/.test(id)) ownJobs.add(id); } catch {}
+function rememberJob(job) {
+  ownJobs.add(job.id);
+  while (ownJobs.size > 50) ownJobs.delete(ownJobs.values().next().value);
+  try { localStorage.setItem('reader-jobs', JSON.stringify([...ownJobs])); } catch {}
+}
 const sourceLabels = { zlib: 'Kaynak A', swarm: 'Kaynak B' };
 let selectedBook, generation = 0;
 const pendingPhone = new Set();
@@ -50,7 +58,7 @@ async function api(route, data) {
   return result;
 }
 function updateConnection() {
-  $('#connection').textContent = connected ? 'Kitaplığın bağlı' : 'Bağlan';
+  $('#connection').textContent = connected ? (connectionScope === 'catalog' ? 'Arama bağlı' : 'Kitaplığın bağlı') : 'Bağlan';
   $('#connection').classList.toggle('connected', connected);
   if (connected && pairingKey && hasReaderBridge()) {
     window.LeaderReader.postMessage(JSON.stringify({ type: 'connection', server: serverURL, token: pairingKey }));
@@ -91,7 +99,11 @@ async function initialReaderSearch() {
   } else await search();
 }
 window.ebookReaderConnect = async config => {
-  if (!hasReaderBridge() || !config || connected) return;
+  if (!hasReaderBridge() || !config) return;
+  connectionScope = config.scope || 'full';
+  window.ebookReaderAppearance?.({godMode: connectionScope !== 'catalog'});
+  requiresDownloadAuthorization = config.downloadAuthorization === true || connectionScope === 'catalog';
+  if (connected && serverURL === config.server && pairingKey === config.token) return;
   if (starting) { nativeConnection = config; return; }
   try { await authenticate(config.token, config.server); }
   catch (error) { $('#search-status').textContent = error.message; }
@@ -139,7 +151,7 @@ async function searchSource(source, page, requestGeneration) {
     const books = result.books || []; list.replaceChildren();
     for (const book of books) list.append(card({ ...book, source }));
     $('#source-count-' + source).textContent = books.length ? `${books.length} sonuç` : '';
-    status.textContent = books.length ? (source === 'swarm' ? 'Bilgisayardaki çevrimdışı katalog · sonuçlar indirilebilirlik garantisi vermez.' : '') : 'Bu kaynakta eşleşme bulunamadı.';
+    status.textContent = books.length ? (source === 'swarm' ? 'Yerel katalog · indirilebilirlik dosya eşleştirmesine ve bağlantılara bağlıdır.' : '') : 'Bu kaynakta eşleşme bulunamadı.';
     const hasMore = source === 'swarm' ? result.has_more : page < (result.total_pages || 1);
     pages.replaceChildren();
     if (page > 1 || hasMore) {
@@ -194,10 +206,22 @@ function renderBook(book) {
     detail.append(el('p', 'description', parsed.body.textContent));
   }
   const isSwarm = book.source === 'swarm';
-  const button = el('button', 'primary download-button', isSwarm ? 'Bu başlığı Kaynak A’da ara' : hasReaderBridge() ? 'Kütüphaneye ve bilgisayara indir' : 'Telefona ve bilgisayara indir');
+  const supported = !isSwarm || book.download_supported === true;
+  const button = el('button', 'primary download-button', 'Kütüphaneye ve bilgisayara indir');
   button.type = 'button';
-  button.onclick = isSwarm ? () => { generation++; $('#book-dialog').close(); $('#query').value = book.name || book.title || ''; search(); } : () => download(book, button);
-  detail.append(button, el('p', 'download-note', isSwarm ? 'Bu kayıt Kaynak B’nin yerel kataloğundan. Bu kaynak için indirme henüz bağlı değil; aynı başlığı Kaynak A’da de arayabilirsin.' : hasReaderBridge() ? 'Bilgisayardaki kitap klasörüne ve uygulama kütüphanene kaydedilir.' : 'Önce masaüstü / ebook klasörüne kaydedilir. Sonra telefon indirmesi başlar; Safari’nin indirme onayını kabul et.'));
+  button.disabled = !supported || !hasReaderBridge();
+  button.onclick = () => download(book, button);
+  const note = !supported ? (book.unavailable_reason || 'Bu kayıt için dosya eşleştirmesi bulunamadı.')
+    : !hasReaderBridge() ? 'Kitabı kütüphanene ve bilgisayara kaydetmek için bu sayfayı Leader Reader uygulamasından aç.'
+    : isSwarm ? 'Uygulama kütüphanene ve bilgisayardaki ebook klasörüne kaydedilir. Dosyayı paylaşan bağlantı yoksa indirme tamamlanamayabilir.'
+    : 'Uygulama kütüphanene ve bilgisayardaki ebook klasörüne kaydedilir.';
+  detail.append(button, el('p', 'download-note', note));
+  if (isSwarm && !supported) {
+    const retry = el('button', 'secondary', 'Bu başlığı Kaynak A’da ara');
+    retry.type = 'button';
+    retry.onclick = () => { generation++; $('#book-dialog').close(); $('#query').value = book.name || book.title || ''; search(); };
+    detail.append(retry);
+  }
   const status = el('div', 'message'); status.id = 'download-status'; status.setAttribute('role', 'status'); detail.append(status);
 }
 async function showBook(book) {
@@ -256,22 +280,23 @@ function appendAuthorBooks(parent, book, isCurrent) {
   }
 }
 async function phoneDownload(job) {
+  if (!hasReaderBridge()) throw new Error('İndirme için Leader Reader uygulamasından aç.');
   const result = await api('file-ticket', { id: job.id });
   const url = apiURL('files/' + job.id) + '?ticket=' + encodeURIComponent(result.ticket);
-  if (hasReaderBridge()) {
-    await sendToReader({ jobId: job.id, filename: job.filename, title: job.title, url });
-    return;
-  }
-  const anchor = el('a'); anchor.href = url; anchor.download = job.filename || 'book.epub';
-  document.body.append(anchor); anchor.click(); anchor.remove();
+  await sendToReader({ jobId: job.id, filename: job.filename, title: job.title, url });
 }
+
 async function download(book, button) {
+  if (!hasReaderBridge()) return;
   button.disabled = true;
-  const status = $('#download-status'); status.textContent = 'Bilgisayara indiriliyor. Bu ekranı açık tutabilirsin…';
+  const status = $('#download-status'); status.textContent = 'İndirme hazırlanıyor…';
   try {
+    if (requiresDownloadAuthorization) await authorizeDownload();
+    status.textContent = 'Bilgisayara indiriliyor. Bu ekranı açık tutabilirsin…';
     const job = await api('jobs', { id: book.id, title: book.name || book.title });
+    rememberJob(job);
     if (job.status === 'complete') {
-      status.textContent = hasReaderBridge() ? 'Kütüphaneye ekleniyor…' : 'Bilgisayardaki kopya hazır. Telefon indirmesi başlatıldı.';
+      status.textContent = 'Kütüphaneye ekleniyor…';
       await phoneDownload(job);
       if (hasReaderBridge()) status.textContent = 'Bilgisayara ve uygulama kütüphanene kaydedildi.';
       appendSave(status, job);
@@ -285,10 +310,11 @@ async function download(book, button) {
 }
 function appendSave(parent, job) {
   const link = saveButton(job);
-  parent.append(el('p', '', hasReaderBridge() ? 'Kitap kütüphanende görünmüyorsa tekrar ekleyebilirsin.' : 'İndirme başlamazsa aşağıdaki düğmeye dokun. İndirme bittikten sonra dosya Safari’nin İndirilenler klasöründe olur.'), link);
+  parent.append(el('p', '', 'Kitap kütüphanende görünmüyorsa tekrar ekleyebilirsin.'), link);
 }
 function saveButton(job) {
-  const button = el('button', 'save-link', hasReaderBridge() ? 'Kütüphaneye ekle' : 'Dosyalar’a indir'); button.type = 'button';
+  const button = el('button', 'save-link', 'Kütüphaneye ekle'); button.type = 'button';
+  button.disabled = !hasReaderBridge();
   button.onclick = async () => {
     button.disabled = true;
     try { await phoneDownload(job); }
@@ -299,11 +325,11 @@ function saveButton(job) {
 }
 async function refreshDownloads() {
   if (!connected) return;
-  const jobs = await api('jobs'); $('#downloads').replaceChildren();
+  const jobs = await api(connectionScope === 'catalog' ? 'jobs?ids=' + [...ownJobs].join(',') : 'jobs'); $('#downloads').replaceChildren();
   if (!jobs.length) $('#downloads').append(el('p', 'intro', 'Henüz kitap indirmedin. Kitap bul bölümünden başlayabilirsin.'));
   for (const job of jobs) {
     const row = el('article', 'download-item'); row.append(el('h3', '', job.title));
-    row.append(el('p', '', job.status === 'complete' ? 'Bilgisayara kaydedildi · ebook' : job.status === 'downloading' ? 'Bilgisayara indiriliyor…' : job.error || 'İndirme tamamlanamadı.'));
+    row.append(el('p', '', job.status === 'complete' ? 'Bilgisayardaki ebook klasörüne kaydedildi' : job.status === 'downloading' ? 'Bilgisayara indiriliyor…' : job.error || 'İndirme tamamlanamadı.'));
     if (job.status === 'complete') {
       row.append(saveButton(job));
     }
@@ -321,7 +347,7 @@ async function refreshDownloads() {
           continue;
         }
         if (selectedBook?.id === job.bookId && $('#book-dialog').open) {
-          const status = $('#download-status'); status.textContent = hasReaderBridge() ? 'Bilgisayara ve uygulama kütüphanene kaydedildi.' : 'Bilgisayara kaydedildi. Telefon indirmesi başlatıldı.'; appendSave(status, job);
+          const status = $('#download-status'); status.textContent = 'Bilgisayara ve uygulama kütüphanene kaydedildi.'; appendSave(status, job);
           $('.download-button').textContent = 'Bilgisayardaki kopya hazır';
         }
       } else if (selectedBook?.id === job.bookId && $('#book-dialog').open) {

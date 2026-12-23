@@ -101,5 +101,5 @@ test('Zlib arızası Swarm sonuçlarını engellemez ve kaynak kimlikleri karı�
   const detail = await fetch(base + '/api/book', { method: 'POST', headers, body: '{"id":"swarm:42"}' });
   assert.equal((await detail.json()).download_supported, false);
   const wrongDownload = await fetch(base + '/api/jobs', { method: 'POST', headers, body: '{"id":"swarm:42"}' });
-  assert.equal(wrongDownload.status, 400);
+  assert.equal(wrongDownload.status, 503);
 });

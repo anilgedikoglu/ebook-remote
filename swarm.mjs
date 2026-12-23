@@ -20,15 +20,20 @@ export class SwarmClient {
   }
   async call(operation, args) {
     const { directory, python } = await this.configuration();
+    let aria2Directory = '';
+    if (operation === 'download') {
+      try { aria2Directory = path.dirname((await readFile(path.join(this.stateDir, 'swarm-aria2.txt'), 'utf8')).trim()); }
+      catch { throw new Error('Kaynak B indirme motoru kurulmamış.'); }
+    }
     const input = Buffer.from(JSON.stringify(args)).toString('base64url');
     let stdout;
     try {
       ({ stdout } = await execute(python, [bridge, directory, operation, input], {
-        timeout: 25_000, maxBuffer: 2 * 1024 * 1024, windowsHide: true,
-        encoding: 'utf8', env: { ...process.env, PYTHONIOENCODING: 'utf-8' }
+        timeout: operation === 'download' ? 930_000 : 25_000, maxBuffer: 2 * 1024 * 1024, windowsHide: true,
+        encoding: 'utf8', env: { ...process.env, PYTHONIOENCODING: 'utf-8', ...(aria2Directory ? { PATH: aria2Directory + path.delimiter + (process.env.PATH || process.env.Path || '') } : {}) }
       }));
     } catch (error) {
-      if (error.killed) throw new Error('Swarmholler araması zaman aşımına uğradı. Daha belirgin bir başlık dene.');
+      if (error.killed) throw new Error(operation === 'download' ? 'Kaynak B indirmesi zaman aşımına uğradı. Daha sonra tekrar dene.' : 'Kaynak B araması zaman aşımına uğradı. Daha belirgin bir başlık dene.');
       throw new Error('Swarmholler kataloğu okunamadı. Bilgisayardaki kurulumu kontrol et.');
     }
     const result = JSON.parse(stdout);
@@ -37,4 +42,5 @@ export class SwarmClient {
   }
   search(args) { return this.call('search', args); }
   getBook(id) { return this.call('book', { id }); }
+  downloadBook(id, directory) { return this.call('download', { id, directory }); }
 }

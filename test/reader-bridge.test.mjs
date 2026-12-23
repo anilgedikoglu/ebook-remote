@@ -24,3 +24,21 @@ test('uygulama aktarımı ancak yerel kütüphane onayı geldiğinde tamamlanır
   await assert.rejects(sendToReader({}, { timeout: 5 }), /doğrulanamadı/);
   delete globalThis.window;
 });
+
+test('Premium download authorization requires a matching native approval', async () => {
+  globalThis.window = {LeaderReader:{postMessage(value){message=JSON.parse(value);}}};
+  let message;
+  const {authorizeDownload}=await import('../public/reader-bridge.js?authorization-test');
+  let approved=false;
+  const pending=authorizeDownload().then(()=>{approved=true;});
+  assert.equal(message.type,'authorize-download');
+  window.ebookReaderDownloadAuthorizationResult({requestId:'other',ok:true});
+  assert.equal(approved,false);
+  window.ebookReaderDownloadAuthorizationResult({requestId:message.requestId,ok:true});
+  await pending;assert.equal(approved,true);
+  const denied=authorizeDownload();
+  window.ebookReaderDownloadAuthorizationResult({requestId:message.requestId,ok:false,error:'Premium gerekli'});
+  await assert.rejects(denied,/Premium/);
+  await assert.rejects(authorizeDownload({timeout:5}),/tamamlanmadı/);
+  delete globalThis.window;
+});
