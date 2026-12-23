@@ -10,6 +10,8 @@
     "node": ">=22"
   },
   "dependencies": {
+    "@apple/app-store-server-library": "^4.0.0",
+    "google-auth-library": "^11.4.1",
     "qrcode": "1.5.4"
   }
 }
