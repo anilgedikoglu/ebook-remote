@@ -8,6 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { ZlibClient } from './mcp.mjs';
 import { SwarmClient } from './swarm.mjs';
 import { catalogToken } from './catalog-access.mjs';
+import { ownerAccess } from './owner-access.mjs';
 import { familyStore } from './family-store.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
@@ -58,7 +59,7 @@ export function searchArgs(input) {
   return args;
 }
 
-export async function createApp({ client, swarm, directory, stateDir, token, publicURL = '', frontendURL = '' }) {
+export async function createApp({ client, swarm, directory, stateDir, token, publicURL = '', frontendURL = '', verifyOwner = ownerAccess() }) {
   await mkdir(directory, { recursive: true });
   await mkdir(stateDir, { recursive: true });
   const family = await familyStore(stateDir);
@@ -159,6 +160,10 @@ export async function createApp({ client, swarm, directory, stateDir, token, pub
           validTicket(url.pathname.slice('/api/files/'.length), url.searchParams.get('ticket'));
         if (!access && !fileTicketValid) return json(response, 401, { error: 'Bilgisayarınla eşleştirme gerekiyor.' });
         if (access === 'catalog' && !['/api/status','/api/search','/api/search/swarm','/api/book','/api/jobs','/api/file-ticket'].includes(url.pathname) && !url.pathname.startsWith('/api/files/')) return json(response, 403, { error: 'Bu bağlantı yalnız kitap arama ve indirme içindir.' });
+        if (url.pathname === '/api/owner/downloads' && request.method === 'GET') {
+          if (access !== 'full' || !await verifyOwner(request)) return json(response, 403, { error: 'Yalnız kitaplık yöneticisi erişebilir.' });
+          return json(response, 200, { books: jobs.filter(job => job.catalogRequested === true && job.status === 'complete').map(publicJob).reverse() });
+        }
         if (url.pathname.startsWith('/api/family/')) return await family(request, response, url.pathname);
         if (url.pathname === '/api/status' && request.method === 'GET') return json(response, 200, { connected: true, destination: 'Masaüstü / ebook' });
         if (url.pathname === '/api/search' && request.method === 'POST') {
@@ -182,7 +187,6 @@ export async function createApp({ client, swarm, directory, stateDir, token, pub
           return json(response, 200, await client.call('get_book', { id: input.id }));
         }
         if (url.pathname === '/api/jobs' && request.method === 'GET') {
-          if (access !== 'catalog') return json(response, 200, jobs.map(publicJob).reverse());
           const ids = (url.searchParams.get('ids') || '').split(',').filter(Boolean);
           if (ids.length > 50 || ids.some(id => !/^[a-f0-9]{32}$/.test(id))) return json(response, 400, { error: 'İndirme listesi geçersiz.' });
           return json(response, 200, jobs.filter(job => ids.includes(job.id)).map(publicJob).reverse());
@@ -205,6 +209,11 @@ export async function createApp({ client, swarm, directory, stateDir, token, pub
             if (!selected.download_supported) return json(response, 409, { error: selected.unavailable_reason || 'Bu kitap için dosya eşleştirmesi bulunamadı.' });
           }
           const previous = jobs.find(job => job.bookId === input.id);
+          // Preserve provenance on a deduplicated job as well. Family requests never clear it.
+          if (access === 'catalog' && previous && previous.catalogRequested !== true) {
+            previous.catalogRequested = true;
+            await save();
+          }
           if (previous?.status === 'complete' || previous?.status === 'downloading') {
             if (previous.status === 'complete') {
               try { await stat(previous.path); }
@@ -215,6 +224,8 @@ export async function createApp({ client, swarm, directory, stateDir, token, pub
           if (jobs.filter(job => job.status === 'downloading').length >= 2) return json(response, 429, { error: 'İki indirme sürüyor. Tamamlanmalarını bekle.' });
           const job = previous || { id: randomBytes(16).toString('hex'), bookId: input.id };
           Object.assign(job, { title: String(selected?.name || input.title || 'Kitap').slice(0, 500), status: 'downloading', created: new Date().toISOString() });
+          if (access === 'catalog') job.catalogRequested = true;
+          else delete job.catalogRequested; // A failed ordinary attempt is not a completed ordinary download.
           delete job.error;
           if (!previous) jobs.push(job);
           await save();

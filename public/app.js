@@ -325,7 +325,7 @@ function saveButton(job) {
 }
 async function refreshDownloads() {
   if (!connected) return;
-  const jobs = await api(connectionScope === 'catalog' ? 'jobs?ids=' + [...ownJobs].join(',') : 'jobs'); $('#downloads').replaceChildren();
+  const jobs = await api('jobs?ids=' + [...ownJobs].join(',')); $('#downloads').replaceChildren();
   if (!jobs.length) $('#downloads').append(el('p', 'intro', 'Henüz kitap indirmedin. Kitap bul bölümünden başlayabilirsin.'));
   for (const job of jobs) {
     const row = el('article', 'download-item'); row.append(el('h3', '', job.title));
