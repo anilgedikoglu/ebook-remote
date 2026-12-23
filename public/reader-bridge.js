@@ -30,13 +30,13 @@ window.ebookReaderImportResult = result => {
   if (result.ok === true) task.resolve();
   else task.reject(new Error(typeof result.error === 'string' ? result.error : 'Kütüphaneye eklenemedi.'));
 };
-export function authorizeDownload(bookId, { timeout = 300_000 } = {}) {
+export function authorizeDownload({ timeout = 300_000 } = {}) {
   if (!hasReaderBridge()) return Promise.reject(new Error('İndirme için Leader Reader uygulamasından aç.'));
   return new Promise((resolve, reject) => {
     const requestId = crypto.randomUUID();
     const timer = setTimeout(() => { authorizations.delete(requestId); reject(new Error('Premium onayı tamamlanmadı. Tekrar dene.')); }, timeout);
     authorizations.set(requestId, { resolve, reject, timer });
-    try { window.LeaderReader.postMessage(JSON.stringify({ type: 'authorize-download', requestId, bookId })); }
+    try { window.LeaderReader.postMessage(JSON.stringify({ type: 'authorize-download', requestId })); }
     catch { clearTimeout(timer); authorizations.delete(requestId); reject(new Error('İndirme onayı başlatılamadı.')); }
   });
 }
@@ -46,7 +46,6 @@ window.ebookReaderDownloadAuthorizationResult = result => {
   const task = authorizations.get(result.requestId);
   if (!task) return;
   clearTimeout(task.timer); authorizations.delete(result.requestId);
-  if (result.ok === true && typeof result.permit === 'string' && result.permit.length > 20) task.resolve(result.permit);
-  else if (result.ok === true) task.reject(new Error('İndirme doğrulaması için uygulamayı güncelle.'));
+  if (result.ok === true) task.resolve();
   else task.reject(new Error(result.error || 'Kaynak A/B indirmesi için Premium gerekli.'));
 };

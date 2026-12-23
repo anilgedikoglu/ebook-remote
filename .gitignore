@@ -11,6 +11,3 @@ __pycache__/
 pairing-key.txt
 godmode-key.bin
 phone.html
-premium-verification.json
-*SubscriptionKey*.p8
-*service-account*.json

@@ -8,8 +8,6 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { ZlibClient } from './mcp.mjs';
 import { SwarmClient } from './swarm.mjs';
 import { catalogToken } from './catalog-access.mjs';
-import { downloadPermits } from './download-permit.mjs';
-import { configuredVerifier, EntitlementError } from './premium-verifier.mjs';
 import { familyStore } from './family-store.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
@@ -28,13 +26,11 @@ function json(response, status, body) {
   response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
   response.end(JSON.stringify(body));
 }
-async function body(request, limit = 8192) {
+async function body(request) {
   let text = '';
-  let size = 0;
   for await (const chunk of request) {
-    size += chunk.length;
     text += chunk;
-    if (size > limit) throw new Error('İstek çok büyük.');
+    if (text.length > 8192) throw new Error('İstek çok büyük.');
   }
   return JSON.parse(text || '{}');
 }
@@ -62,7 +58,7 @@ export function searchArgs(input) {
   return args;
 }
 
-export async function createApp({ client, swarm, directory, stateDir, token, publicURL = '', frontendURL = '', verifyEntitlement = async () => { throw new EntitlementError(); } }) {
+export async function createApp({ client, swarm, directory, stateDir, token, publicURL = '', frontendURL = '' }) {
   await mkdir(directory, { recursive: true });
   await mkdir(stateDir, { recursive: true });
   const family = await familyStore(stateDir);
@@ -94,8 +90,6 @@ export async function createApp({ client, swarm, directory, stateDir, token, pub
       Number(expires) <= Date.now() + 600_000 && equal(signature, signTicket(id, expires));
   }
   const readerToken = catalogToken(token);
-  const permits = downloadPermits(token);
-  let verifying = 0;
   function accessLevel(request) {
     const bearer = request.headers.authorization?.replace(/^Bearer /, '');
     const cookie = request.headers.cookie?.split(';').map(s => s.trim()).find(s => s.startsWith('ebook_session='))?.slice(14);
@@ -137,7 +131,7 @@ export async function createApp({ client, swarm, directory, stateDir, token, pub
           response.setHeader('Access-Control-Allow-Origin', frontendOrigin);
           response.setHeader('Vary', 'Origin');
           response.setHeader('Access-Control-Allow-Methods', 'GET, POST, HEAD, OPTIONS');
-          response.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, X-Download-Permit');
+          response.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
           response.setHeader('Access-Control-Max-Age', '600');
         }
       }
@@ -164,26 +158,7 @@ export async function createApp({ client, swarm, directory, stateDir, token, pub
         const fileTicketValid = ['GET', 'HEAD'].includes(request.method) && url.pathname.startsWith('/api/files/') &&
           validTicket(url.pathname.slice('/api/files/'.length), url.searchParams.get('ticket'));
         if (!access && !fileTicketValid) return json(response, 401, { error: 'Bilgisayarınla eşleştirme gerekiyor.' });
-        if (access === 'catalog' && !['/api/status','/api/search','/api/search/swarm','/api/book','/api/jobs','/api/file-ticket','/api/download-authorization'].includes(url.pathname) && !url.pathname.startsWith('/api/files/')) return json(response, 403, { error: 'Bu bağlantı yalnız kitap arama ve indirme içindir.' });
-        if (url.pathname === '/api/download-authorization' && request.method === 'POST') {
-          const input = await body(request, 110000);
-          if (!validBookId(input.bookId) && !validSwarmId(input.bookId)) return json(response, 400, { error: 'Kitap kimliği geçersiz.' });
-          if (access === 'full') return json(response, 200, { permit: permits.issue(input.bookId, Date.now() + 300000) });
-          if (!Array.isArray(input.proofs) || input.proofs.length < 1 || input.proofs.length > 4) return json(response, 403, { error: 'Geçerli mağaza satın alma kanıtı gerekli.' });
-          if (verifying >= 4) return json(response, 429, { error: 'Üyelik doğrulaması yoğun. Tekrar dene.' });
-          verifying++;
-          try {
-            let failure = new EntitlementError();
-            for (const proof of input.proofs) {
-              try {
-                const result = await verifyEntitlement(proof);
-                if (!Number.isFinite(result?.expires) || result.expires <= Date.now()) throw new EntitlementError();
-                return json(response, 200, { permit: permits.issue(input.bookId, result.expires) });
-              } catch (error) { if (error instanceof EntitlementError) failure = error; }
-            }
-            return json(response, failure.status, { error: failure.message });
-          } finally { verifying--; }
-        }
+        if (access === 'catalog' && !['/api/status','/api/search','/api/search/swarm','/api/book','/api/jobs','/api/file-ticket'].includes(url.pathname) && !url.pathname.startsWith('/api/files/')) return json(response, 403, { error: 'Bu bağlantı yalnız kitap arama ve indirme içindir.' });
         if (url.pathname.startsWith('/api/family/')) return await family(request, response, url.pathname);
         if (url.pathname === '/api/status' && request.method === 'GET') return json(response, 200, { connected: true, destination: 'Masaüstü / ebook' });
         if (url.pathname === '/api/search' && request.method === 'POST') {
@@ -216,7 +191,6 @@ export async function createApp({ client, swarm, directory, stateDir, token, pub
           const input = await body(request);
           const job = jobs.find(item => item.id === input.id && item.status === 'complete');
           if (!job) return json(response, 404, { error: 'Dosya hazır değil.' });
-          if (access === 'catalog' && !permits.valid(request.headers['x-download-permit'], job.bookId)) return json(response, 403, { error: 'İndirme yetkisi gerekli. İndir düğmesine yeniden dokun.' });
           const expires = String(Date.now() + 300_000);
           return json(response, 200, { ticket: `${expires}.${signTicket(job.id, expires)}` });
         }
@@ -224,7 +198,6 @@ export async function createApp({ client, swarm, directory, stateDir, token, pub
           const input = await body(request);
           const fromSwarm = validSwarmId(input.id);
           if (!validBookId(input.id) && !fromSwarm) return json(response, 400, { error: 'Kitap kimliği geçersiz.' });
-          if (access === 'catalog' && !permits.valid(request.headers['x-download-permit'], input.id)) return json(response, 403, { error: 'İndirme için Premium doğrulaması gerekli.' });
           let selected;
           if (fromSwarm) {
             if (!swarm?.downloadBook) return json(response, 503, { error: 'Kaynak B indirme servisi hazır değil.' });
@@ -265,7 +238,6 @@ export async function createApp({ client, swarm, directory, stateDir, token, pub
         if (url.pathname.startsWith('/api/files/') && ['GET', 'HEAD'].includes(request.method)) {
           const job = jobs.find(item => item.id === url.pathname.slice('/api/files/'.length) && item.status === 'complete');
           if (!job) return json(response, 404, { error: 'Dosya hazır değil.' });
-          if (access === 'catalog' && !fileTicketValid && !permits.valid(request.headers['x-download-permit'], job.bookId)) return json(response, 403, { error: 'Dosya için indirme yetkisi gerekli.' });
           let file, info;
           try { file = await realpath(job.path); info = await stat(file); }
           catch { return json(response, 404, { error: 'Dosya bilgisayarda bulunamadı.' }); }
@@ -326,8 +298,7 @@ async function main() {
   const client = new ZlibClient(process.env.ZLIB_EXECUTABLE || 'zlib', directory);
   await client.ready;
   const swarm = new SwarmClient(stateDir);
-  const premium = await configuredVerifier(stateDir);
-  const app = await createApp({ client, swarm, directory, stateDir, token, publicURL: process.env.EBOOK_PUBLIC_URL, verifyEntitlement: premium.verify });
+  const app = await createApp({ client, swarm, directory, stateDir, token, publicURL: process.env.EBOOK_PUBLIC_URL });
   // Launcher writes only the current tunnel origin here; credentials stay in another file.
   const publicFile = path.join(stateDir, 'public-url.txt');
   const refreshURL = setInterval(async () => {

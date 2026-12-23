@@ -1,4 +1,4 @@
-import { hasReaderBridge, sendToReader, authorizeDownload } from './reader-bridge.js?v=20261223c';
+import { hasReaderBridge, sendToReader, authorizeDownload } from './reader-bridge.js?v=20261223d';
 import { bookAuthors, otherAuthorBooks } from './author-books.js';
 
 const $ = selector => document.querySelector(selector);
@@ -40,12 +40,12 @@ function el(tag, className, value) {
   if (value !== undefined) node.textContent = text(value);
   return node;
 }
-async function api(route, data, permit) {
+async function api(route, data) {
   const controller = new AbortController();
   const timer = route === 'status' ? setTimeout(() => controller.abort(), 8000) : null;
   let response;
   try { response = await fetch(apiURL(route), { credentials: 'same-origin', signal: controller.signal,
-    headers: { ...(pairingKey ? { Authorization: 'Bearer ' + pairingKey } : {}), ...(permit ? { 'X-Download-Permit': permit } : {}), ...(data === undefined ? {} : { 'Content-Type': 'application/json' }) },
+    headers: { ...(pairingKey ? { Authorization: 'Bearer ' + pairingKey } : {}), ...(data === undefined ? {} : { 'Content-Type': 'application/json' }) },
     ...(data === undefined ? {} : { method: 'POST', body: JSON.stringify(data) }) }); }
   finally { if (timer !== null) clearTimeout(timer); }
   let result;
@@ -281,8 +281,7 @@ function appendAuthorBooks(parent, book, isCurrent) {
 }
 async function phoneDownload(job) {
   if (!hasReaderBridge()) throw new Error('İndirme için Leader Reader uygulamasından aç.');
-  const permit = requiresDownloadAuthorization ? await authorizeDownload(job.bookId) : undefined;
-  const result = await api('file-ticket', { id: job.id }, permit);
+  const result = await api('file-ticket', { id: job.id });
   const url = apiURL('files/' + job.id) + '?ticket=' + encodeURIComponent(result.ticket);
   await sendToReader({ jobId: job.id, filename: job.filename, title: job.title, url });
 }
@@ -292,9 +291,9 @@ async function download(book, button) {
   button.disabled = true;
   const status = $('#download-status'); status.textContent = 'İndirme hazırlanıyor…';
   try {
-    const permit = requiresDownloadAuthorization ? await authorizeDownload(book.id) : undefined;
+    if (requiresDownloadAuthorization) await authorizeDownload();
     status.textContent = 'Bilgisayara indiriliyor. Bu ekranı açık tutabilirsin…';
-    const job = await api('jobs', { id: book.id, title: book.name || book.title }, permit);
+    const job = await api('jobs', { id: book.id, title: book.name || book.title });
     rememberJob(job);
     if (job.status === 'complete') {
       status.textContent = 'Kütüphaneye ekleniyor…';
