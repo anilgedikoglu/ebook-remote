@@ -54,7 +54,7 @@ def book(row):
         'id': f"swarm:{row['id']}", 'source': 'swarm', 'name': row['title'],
         'authors': [row['author']] if row['author'] else [], 'year': row['year'],
         'language': row['lang'], 'extension': extension,
-        'catalog': 'Project Gutenberg' if gutenberg else 'Z-Library arşiv kataloğu (2022)',
+        'catalog': 'Kaynak B',
         'download_supported': supported,
         'download_kind': 'https' if gutenberg else 'torrent',
         'unavailable_reason': None if supported else 'Bu kayıt için doğrulanmış dosya eşleştirmesi bulunamadı.',
@@ -103,7 +103,7 @@ def search(directory, args):
 def detail(directory, args):
     identifier = str(args.get("id", ""))
     if not re.fullmatch(r"swarm:[1-9][0-9]{0,12}", identifier):
-        return {"error": "Swarmholler kitap kimliği geçersiz."}
+        return {"error": "Kaynak B kitap kimliği geçersiz."}
     connection = connect(directory)
     try:
         fields, joins = select_clause(connection)
@@ -244,7 +244,7 @@ if __name__ == "__main__":
     try:
         result = search(directory, args) if operation == 'search' else download(directory, args) if operation == 'download' else detail(directory, args)
     except sqlite3.OperationalError as error:
-        result = {"error": "Swarmholler sorgusu tamamlanamadı. Daha belirgin bir arama dene."}
+        result = {"error": "Kaynak B sorgusu tamamlanamadı. Daha belirgin bir arama dene."}
     except subprocess.TimeoutExpired:
         result = {'error': 'Kaynak B indirmesi zaman aşımına uğradı. Daha sonra tekrar deneyebilirsin.'}
     except (ValueError, OSError, subprocess.SubprocessError) as error:

@@ -47,7 +47,8 @@ class SwarmBridgeTests(unittest.TestCase):
         excluded = bridge.search(self.directory, {"query": "Common", "from_year": 2021})
         self.assertEqual(excluded["books"], [])
         detail = bridge.detail(self.directory, {"id": "swarm:15"})
-        self.assertEqual(detail["catalog"], "Project Gutenberg")
+        self.assertEqual(detail["catalog"], "Kaynak B")
+        self.assertEqual(bridge.detail(self.directory, {"id": "swarm:1"})["catalog"], "Kaynak B")
         self.assertEqual(detail["extension"], "epub")
         self.assertTrue(detail["download_supported"])
 

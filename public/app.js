@@ -1,3 +1,4 @@
+import { sourceLabels, sourceMessage, bookMetadata } from './source-presentation.js?v=20261224a';
 import { hasReaderBridge, sendToReader, authorizeDownload } from './reader-bridge.js?v=20261223d';
 import { bookAuthors, otherAuthorBooks } from './author-books.js';
 
@@ -30,7 +31,6 @@ function rememberJob(job) {
   while (ownJobs.size > 50) ownJobs.delete(ownJobs.values().next().value);
   try { localStorage.setItem('reader-jobs', JSON.stringify([...ownJobs])); } catch {}
 }
-const sourceLabels = { zlib: 'Kaynak A', swarm: 'Kaynak B' };
 let selectedBook, generation = 0;
 const pendingPhone = new Set();
 const text = value => Array.isArray(value) ? value.join(', ') : String(value ?? '');
@@ -53,7 +53,7 @@ async function api(route, data) {
   catch { throw new Error('Bilgisayara ulaşılamıyor. Servis ve dış bağlantının açık olduğunu kontrol et.'); }
   if (!response.ok) {
     if (response.status === 401) { connected = false; updateConnection(); }
-    throw new Error(result.error || 'İşlem tamamlanamadı.');
+    throw new Error(sourceMessage(result.error || 'İşlem tamamlanamadı.', route.includes('swarm') || data?.id?.startsWith('swarm:') ? 'swarm' : 'zlib'));
   }
   return result;
 }
@@ -196,14 +196,14 @@ function renderBook(book) {
   detail.append(el('p', 'eyebrow', sourceLabels[book.source === 'swarm' ? 'swarm' : 'zlib'] + (book.extension ? ' · ' + book.extension.toUpperCase() : '')),
     el('h2', '', book.name || book.title || 'Kitap'), el('p', '', text(book.authors) || 'Yazar bilinmiyor'));
   const metadata = el('dl', 'detail-meta');
-  for (const [label, value] of [['Dil', book.language], ['Yıl', book.year], ['Boyut', book.size], ['Yayınevi', book.publisher], ['ISBN', book.isbn], ['Puan', book.rating], ['Katalog', book.catalog]]) {
+  for (const [label, value] of bookMetadata(book)) {
     if (value) { const row = el('div'); row.append(el('dt', '', label), el('dd', '', value)); metadata.append(row); }
   }
   detail.append(metadata);
   if (book.description) {
     // Descriptions are untrusted data: never insert remote HTML into the page.
     const parsed = new DOMParser().parseFromString(text(book.description), 'text/html');
-    detail.append(el('p', 'description', parsed.body.textContent));
+    detail.append(el('p', 'description', sourceMessage(parsed.body.textContent, book.source)));
   }
   const isSwarm = book.source === 'swarm';
   const supported = !isSwarm || book.download_supported === true;
@@ -211,7 +211,7 @@ function renderBook(book) {
   button.type = 'button';
   button.disabled = !supported || !hasReaderBridge();
   button.onclick = () => download(book, button);
-  const note = !supported ? (book.unavailable_reason || 'Bu kayıt için dosya eşleştirmesi bulunamadı.')
+  const note = !supported ? sourceMessage(book.unavailable_reason || 'Bu kayıt için dosya eşleştirmesi bulunamadı.', book.source)
     : !hasReaderBridge() ? 'Kitabı kütüphanene ve bilgisayara kaydetmek için bu sayfayı Leader Reader uygulamasından aç.'
     : isSwarm ? 'Uygulama kütüphanene ve bilgisayardaki ebook klasörüne kaydedilir. Dosyayı paylaşan bağlantı yoksa indirme tamamlanamayabilir.'
     : 'Uygulama kütüphanene ve bilgisayardaki ebook klasörüne kaydedilir.';
@@ -304,7 +304,7 @@ async function download(book, button) {
       pendingPhone.add(job.id);
       try { sessionStorage.setItem('pending-phone', JSON.stringify([...pendingPhone])); } catch {}
       button.textContent = 'İndirme sürüyor…';
-    } else { status.textContent = job.error || 'İşlem tamamlanamadı. Bilgisayardaki klasörü kontrol et.'; button.disabled = false; }
+    } else { status.textContent = sourceMessage(job.error || 'İşlem tamamlanamadı. Bilgisayardaki klasörü kontrol et.', job.bookId?.startsWith('swarm:') ? 'swarm' : 'zlib'); button.disabled = false; }
     await refreshDownloads();
   } catch (error) { status.textContent = error.message; button.disabled = false; }
 }
@@ -329,7 +329,7 @@ async function refreshDownloads() {
   if (!jobs.length) $('#downloads').append(el('p', 'intro', 'Henüz kitap indirmedin. Kitap bul bölümünden başlayabilirsin.'));
   for (const job of jobs) {
     const row = el('article', 'download-item'); row.append(el('h3', '', job.title));
-    row.append(el('p', '', job.status === 'complete' ? 'Bilgisayardaki ebook klasörüne kaydedildi' : job.status === 'downloading' ? 'Bilgisayara indiriliyor…' : job.error || 'İndirme tamamlanamadı.'));
+    row.append(el('p', '', job.status === 'complete' ? 'Bilgisayardaki ebook klasörüne kaydedildi' : job.status === 'downloading' ? 'Bilgisayara indiriliyor…' : sourceMessage(job.error || 'İndirme tamamlanamadı.', job.bookId?.startsWith('swarm:') ? 'swarm' : 'zlib')));
     if (job.status === 'complete') {
       row.append(saveButton(job));
     }
@@ -351,7 +351,7 @@ async function refreshDownloads() {
           $('.download-button').textContent = 'Bilgisayardaki kopya hazır';
         }
       } else if (selectedBook?.id === job.bookId && $('#book-dialog').open) {
-        $('#download-status').textContent = job.error || 'İndirme tamamlanamadı.';
+        $('#download-status').textContent = sourceMessage(job.error || 'İndirme tamamlanamadı.', job.bookId?.startsWith('swarm:') ? 'swarm' : 'zlib');
       }
       try { sessionStorage.setItem('pending-phone', JSON.stringify([...pendingPhone])); } catch {}
     }

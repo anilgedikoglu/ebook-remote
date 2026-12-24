@@ -10,6 +10,7 @@ import { SwarmClient } from './swarm.mjs';
 import { catalogToken } from './catalog-access.mjs';
 import { ownerAccess } from './owner-access.mjs';
 import { familyStore } from './family-store.mjs';
+import { sourceMessage } from './public/source-presentation.js';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 export const validBookId = id => typeof id === 'string' && /^\d+:[a-zA-Z0-9_-]{1,128}$/.test(id);
@@ -80,7 +81,7 @@ export async function createApp({ client, swarm, directory, stateDir, token, pub
   }
   await save();
   const publicJob = job => ({ id: job.id, bookId: job.bookId, title: job.title, status: job.status,
-    error: job.error, filename: job.filename, created: job.created, desktopSaved: job.status === 'complete',
+    error: job.error ? sourceMessage(job.error, job.bookId?.startsWith('swarm:') ? 'swarm' : 'zlib') : job.error, filename: job.filename, created: job.created, desktopSaved: job.status === 'complete',
     fileURL: job.status === 'complete' ? '/api/files/' + job.id : undefined });
   const authFailures = new Map();
   const signTicket = (id, expires) => createHmac('sha256', token).update(`${id}:${expires}`).digest('base64url');
@@ -104,6 +105,7 @@ export async function createApp({ client, swarm, directory, stateDir, token, pub
     ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
     ['/reader-bridge.js', ['reader-bridge.js', 'text/javascript; charset=utf-8']],
     ['/author-books.js', ['author-books.js', 'text/javascript; charset=utf-8']],
+    ['/source-presentation.js', ['source-presentation.js', 'text/javascript; charset=utf-8']],
     ['/style.css', ['style.css', 'text/css; charset=utf-8']],
     ['/manifest.webmanifest', ['manifest.webmanifest', 'application/manifest+json']],
     ['/icon.svg', ['icon.svg', 'image/svg+xml']],
@@ -174,13 +176,13 @@ export async function createApp({ client, swarm, directory, stateDir, token, pub
         if (url.pathname === '/api/search/swarm' && request.method === 'POST') {
           let args;
           try { args = searchArgs(await body(request)); } catch (error) { return json(response, 400, { error: error.message }); }
-          if (!swarm) return json(response, 503, { error: 'Swarmholler henüz kurulmadı.' });
+          if (!swarm) return json(response, 503, { error: 'Kaynak B henüz kurulmadı.' });
           return json(response, 200, await swarm.search(args));
         }
         if (url.pathname === '/api/book' && request.method === 'POST') {
           const input = await body(request);
           if (validSwarmId(input.id)) {
-            if (!swarm) return json(response, 503, { error: 'Swarmholler henüz kurulmadı.' });
+            if (!swarm) return json(response, 503, { error: 'Kaynak B henüz kurulmadı.' });
             return json(response, 200, await swarm.getBook(input.id));
           }
           if (!validBookId(input.id)) return json(response, 400, { error: 'Kitap kimliği geçersiz.' });
@@ -286,7 +288,7 @@ export async function createApp({ client, swarm, directory, stateDir, token, pub
       response.writeHead(200, { 'Content-Type': asset[1], 'Cache-Control': 'no-cache' });
       response.end(request.method === 'HEAD' ? undefined : content);
     } catch (error) {
-      if (!response.headersSent) json(response, 502, { error: String(error.message || 'İşlem başarısız.').replace(/[\w.+-]+@[\w.-]+\.[a-z]{2,}/gi, '[hesap]') });
+      if (!response.headersSent) json(response, 502, { error: sourceMessage(error.message || 'İşlem başarısız.').replace(/[\w.+-]+@[\w.-]+\.[a-z]{2,}/gi, '[hesap]') });
       else response.destroy();
     }
   });
