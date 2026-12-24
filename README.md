@@ -21,6 +21,21 @@ Bilgisayarda açılan eşleştirme sayfasının QR kodunu iPhone kamerasıyla ok
 
 Yalnız bilgisayarda denemek için `.\start.ps1 -LocalOnly` kullanılabilir.
 
+### Bilgisayardan servis kontrolü
+
+```powershell
+.\services.ps1 -Action Status
+.\services.ps1 -Action Off
+.\services.ps1 -Action On
+```
+
+Bu komutlar yalnız kitap arama sunucusunu ve dış bağlantı tünelini yönetir;
+telefon uygulamasını değiştirmez. `On` tarayıcı/QR penceresi açmadan mevcut
+servisleri başlatır, tünel adresi değişirse otomatik bağlantı kaydını yeniler.
+`Off` devam eden arama/indirmeleri ve bu servislere ait alt süreçleri durdurur.
+Dosyalar, hesap oturumu ve eşleştirme anahtarı korunur. İşlem yapmadan kontrol
+etmek için `-WhatIf` kullanılabilir.
+
 ## Kullanım
 
 Arama iki ayrı bölüm döndürür: **Z-Library’de bulunanlar** (çevrimiçi hesap) ve **Swarmholler’da bulunanlar** (bilgisayardaki yerel katalog). Her kaynağın sayfalaması ve hata durumu bağımsızdır. Swarmholler kaydı dosyanın indirilmesinin mümkün olduğunu garanti etmez. Bu entegrasyon Swarmholler için yalnız arama ve ayrıntı okur; BitTorrent başlatmaz. İndirme Z-Library sonuçları için bağlıdır. Swarm ayrıntısındaki düğme aynı başlığı Z-Library’de de arar.

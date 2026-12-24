@@ -1,4 +1,4 @@
-param([switch]$LocalOnly)
+param([switch]$LocalOnly, [switch]$NoBrowser)
 $ErrorActionPreference = 'Stop'
 $projectDir = $PSScriptRoot
 $stateDir = Join-Path $env:LOCALAPPDATA 'EbookRemote'
@@ -60,8 +60,10 @@ if (-not $LocalOnly) {
   & $nodeExe (Join-Path $projectDir 'publish-godmode.mjs')
   if ($LASTEXITCODE -ne 0) { Write-Warning 'GodMode otomatik bağlantısı güncellenemedi.' }
 }
-& $nodeExe (Join-Path $projectDir 'pairing.mjs') $publicURL
-if ($LASTEXITCODE -ne 0) { throw 'Eşleştirme sayfası hazırlanamadı.' }
-Start-Process (Join-Path $stateDir 'phone.html') -WindowStyle Normal
+if (-not $NoBrowser) {
+  & $nodeExe (Join-Path $projectDir 'pairing.mjs') $publicURL
+  if ($LASTEXITCODE -ne 0) { throw 'Eşleştirme sayfası hazırlanamadı.' }
+  Start-Process (Join-Path $stateDir 'phone.html') -WindowStyle Normal
+}
 Write-Output ('Ebook hazır: ' + $publicURL)
-Write-Output 'Açılan sayfadaki QR kodunu iPhone kamerasıyla okut. Bağlantı anahtarı yalnız o sayfada gösterilir.'
+if (-not $NoBrowser) { Write-Output 'Açılan sayfadaki QR kodunu iPhone kamerasıyla okut. Bağlantı anahtarı yalnız o sayfada gösterilir.' }
